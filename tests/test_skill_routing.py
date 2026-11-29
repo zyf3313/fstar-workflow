@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import unittest
 
-from fstar.dispatch import (
+from fstar.core.dispatch import (
     build_payload,
     build_result,
     build_worker_prompt,
     validate_payload,
     validate_result,
 )
-from fstar.models import DomainError
+from fstar.core.models import DomainError
 
 
 def payload(**overrides):

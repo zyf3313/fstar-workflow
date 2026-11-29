@@ -21,8 +21,8 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import installer  # noqa: E402
-from fstar.models import DomainError  # noqa: E402
+from fstar.install import installer  # noqa: E402
+from fstar.core.models import DomainError  # noqa: E402
 
 BUNDLE_ROOT = REPO
 # The bundled resource version (package.json fstar.resource_version); tests
@@ -328,7 +328,7 @@ class TestFileOwnership(InstallerCase):
                   if item["path"] == str(target.resolve())][0]["backup"]
         self.assertTrue(Path(backup).is_file())
         self.assertEqual(Path(backup).read_text(), "locally modified")
-        self.assertEqual(target.read_text(), (BUNDLE_ROOT / "resources" / "runtime" / "routing.md").read_text())
+        self.assertEqual(target.read_text(), (BUNDLE_ROOT / "src" / "fstar" / "agents" / "resources" / "runtime" / "routing.md").read_text())
 
     def test_new_policy_writes_dot_new_and_never_clobbers_existing(self):
         self.install(hosts=["claude"])
@@ -471,8 +471,8 @@ class TestResourceVersions(InstallerCase):
         self.assertFalse(any(d["code"] == "RESOURCE_MISSING" and d["path"].endswith("fstar-learn.md")
                              for d in report["diagnostics"]))
         self.assertEqual(report["expected_counts"]["roles"], 5)
-        from fstar.runtime import hooks
-        from fstar.runtime import inject
+        from fstar.agents import hooks
+        from fstar.agents import inject
         self.assertIsNone(inject.role_card("learn", old_cache))
         with self.assertRaises(DomainError) as caught:
             hooks.worker_context({"subagent_type": "fstar-learn", "task_ref": "session-only"},
@@ -532,13 +532,21 @@ class TestResourceVersions(InstallerCase):
         old_cache = self.user_root / "resources" / BUNDLE_VERSION / "runtime" / "routing.md"
         old_bytes = old_cache.read_bytes()
         bundle = self.tmp / "bundle"
+        # Assemble a synthetic next bundle with the restructured layout:
+        # resources/ (templates+references+package-assets) plus the moved
+        # skills/agents/runtime roots under src/fstar/, as package-assets
+        # records them after the restructure.
         shutil.copytree(BUNDLE_ROOT / "resources", bundle / "resources")
-        routing = bundle / "resources" / "runtime" / "routing.md"
+        for src_dir, dst_dir in (("skills", "src/fstar/skills/resources"),
+                                  ("agents", "src/fstar/agents/resources")):
+            shutil.copytree(BUNDLE_ROOT / dst_dir, bundle / dst_dir)
+            shutil.rmtree(bundle / "resources" / src_dir, ignore_errors=True)
+        routing = bundle / "src" / "fstar" / "agents" / "resources" / "runtime" / "routing.md"
         routing.write_text(f"routing for version {new_version}\n", encoding="utf-8")
         manifest = json.loads((bundle / "resources" / "package-assets.json").read_text())
         manifest["resource_version"] = new_version
         for record in manifest["files"]:
-            if record["source"] == "resources/runtime/routing.md":
+            if record["destination"] == "resources/runtime/routing.md":
                 record["sha256"] = _sha(routing)
         (bundle / "resources" / "package-assets.json").write_text(json.dumps(manifest), encoding="utf-8")
         roots = installer.Roots(user_root=self.user_root, runtime_root=self.runtime_root,
@@ -776,7 +784,7 @@ class TestHostSkillAdaptation(InstallerCase):
         self.assertEqual(Path(written[0]["backup"]).read_text(encoding="utf-8"), "user edited")
         self.assertEqual(
             target.read_text(encoding="utf-8"),
-            (BUNDLE_ROOT / "resources" / "skills" / "fstar-help" / "SKILL.md").read_text(),
+            (BUNDLE_ROOT / "src" / "fstar" / "skills" / "resources" / "fstar-help" / "SKILL.md").read_text(),
         )
 
     def test_overwritten_host_file_baseline_moves_with_the_content(self):

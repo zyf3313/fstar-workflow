@@ -109,7 +109,7 @@ test('npm pack excludes bytecode artifacts even when __pycache__ exists in tree'
     const leaked = files.filter((file) => file.includes('__pycache__') || file.endsWith('.pyc'));
     assert.deepStrictEqual(leaked, [], 'bytecode must never ship: ' + leaked.join(', '));
     // The real Python sources must still be present.
-    assert.ok(files.includes('src/fstar/installer.py'), 'python sources must still ship');
+    assert.ok(files.includes('src/fstar/install/installer.py'), 'python sources must still ship');
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }

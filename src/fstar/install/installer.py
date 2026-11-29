@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import time
 import uuid
 from contextvars import ContextVar
@@ -35,23 +36,43 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .config import ConfigError, load_config
-from .content import ROLES, SKILLS, validate_resources
-from .models import DomainError
-from .runtime import registration
-from .store import find_project_root, checkout_project_root
+from .. import PACKAGE_LAYOUT_VERSION
+from ..core.config import ConfigError, load_config
+from ..agents import ROLES
+from ..skills.registry import SKILLS, validate_resources
+from ..core.models import DomainError
+from ..core.store import find_project_root, checkout_project_root
+# Host registration entries and capability matrix moved to the top-level
+# integrations package (design §6); imported under the historical name so
+# every consumer keeps reading registration.PLANS / registration.plan.
+import integrations.registration_data as registration
 
 MANIFEST_SCHEMA = "fstar.install.v1"
 ENTRY_INDEX_SCHEMA = "fstar.entries.v1"
 BUNDLE_SCHEMA = "fstar.package-assets.v1"
-SUPPORTED_HOSTS = ("claude", "codex")
+# Host adaptation moved to the top-level integrations package (design §6);
+# these names stay re-exported here because tests and the resource commands
+# patch/consume them at the installer module (mock.patch(
+# "fstar.install.installer.default_host_root") patches this binding).
+from integrations.base import (  # noqa: E402
+    SUPPORTED_HOSTS,
+    default_host_root,
+    default_codex_host_root,
+    read_settings as _read_settings,
+    append_hook as _append_hook,
+    remove_owned_hooks as _remove_owned_hooks,
+    find_hook_group as _find_hook_group,
+    hook_commands as _integration_hook_commands,
+    shell_quote as _shell_quote,
+    HOOK_SEMANTICS,
+    launcher_command as _integration_launcher_command,
+)
 # The single source of truth for what each host can carry (R-001/D-001):
 # installer execution and doctor reporting both read this matrix; nothing
 # outside it is ever attempted and unverified cells are never reported as
 # guaranteed.
 HOST_CAPABILITIES = registration.HOST_CAPABILITIES
 HOST_CAPABILITY_KINDS = ("hooks", "skills", "agents", "instructions")
-HOOK_SEMANTICS = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
 CONFLICT_POLICIES = ("keep", "overwrite", "new")
 # Capability/resource invariants reported by doctor (parent design §4.4).
 EXPECTED_COUNTS = {
@@ -175,32 +196,9 @@ def roots_from_args(args, *, bundle_root: Optional[Path] = None) -> Roots:
 
 
 def _package_root() -> Path:
-    return Path(__file__).resolve().parents[2]
-
-
-def default_host_root(user_root: Optional[Path] = None) -> Path:
-    """The host root a default install/update targets (PI-I3 global default).
-
-    Global is the default delivery target (R-001/D-001): the user-level
-    ``~/.claude`` skills/agents/hooks entry, explicitly derived from the same
-    user root the cache lives under so tests and tools can redirect it as one
-    unit. ``~`` still expands through ``Path.home()``, so a redirected HOME in
-    tests isolates the real host settings.
-    """
-    return Path.home() / ".claude"
-
-
-def default_codex_host_root() -> Path:
-    """The Codex user-level root (``$CODEX_HOME`` or ``~/.codex``).
-
-    The matrix declares Codex's user-level hooks file and skills directory
-    under the Codex home, so the root follows the same rule the host itself
-    uses: ``CODEX_HOME`` when it is set, the default location otherwise.
-    """
-    override = os.environ.get("CODEX_HOME")
-    if override:
-        return Path(override).expanduser()
-    return Path.home() / ".codex"
+    # The npm package root: src/fstar/install/installer.py -> three parents
+    # up (install/ -> fstar/ -> src/ -> package root).
+    return Path(__file__).resolve().parents[3]
 
 
 def load_bundle_manifest(bundle_root: Optional[Path] = None) -> dict:
@@ -284,7 +282,7 @@ def resolve_resources(*, project_root: Optional[Path] = None, user_root: Path,
         else:
             problems.extend(_verify_cache(cache_root, baseline))
     elif version == bundled_version:
-        root = (bundle_root or _package_root()) / "resources"
+        root = bundled_resources_view(bundle_root)
         for problem in _verify_bundle_problems(bundle, bundle_root):
             problems.append(problem)
     else:
@@ -294,7 +292,7 @@ def resolve_resources(*, project_root: Optional[Path] = None, user_root: Path,
         if strict:
             raise error
         problems.append({"code": error.code, "message": error.message, "details": error.details})
-        root = (bundle_root or _package_root()) / "resources"
+        root = bundled_resources_view(bundle_root)
     selected_manifest = _load_cache_manifest(cache_root) if root == cache_root else bundle
     selection = ResourceSelection(version=version, root=root, source=source,
                                   manifest_digest=_manifest_digest(selected_manifest or bundle))
@@ -312,6 +310,43 @@ def _with_problems(selection: ResourceSelection, problems: List[dict]) -> Resour
                              problems=tuple(problems))
 
 
+_BUNDLED_VIEW: Optional[Path] = None
+
+
+def bundled_resources_view(bundle_root: Optional[Path] = None) -> Path:
+    """A bundle-shaped read-only view of the packaged resources.
+
+    After the package restructure (design §2.4/2.7) the bundled resources
+    live in several source roots (resources/ for templates+references,
+    src/fstar/skills/resources, src/fstar/agents/resources incl. runtime/),
+    while consumers read one cache-shaped tree with skills/, agents/,
+    runtime/, templates/, references/. This assembles that tree once per
+    process into a private temp directory (real copies, so link validation
+    and symlink rejection see ordinary files). Never used as an install
+    source: staging goes through package-assets source paths.
+    """
+    global _BUNDLED_VIEW
+    if _BUNDLED_VIEW is not None and _BUNDLED_VIEW.is_dir():
+        return _BUNDLED_VIEW
+    root = bundle_root or _package_root()
+    view = Path(tempfile.mkdtemp(prefix="fstar-bundled-resources-"))
+    manifest = load_bundle_manifest(root)
+    for record in manifest.get("files", []):
+        if record.get("kind") != "resource":
+            continue
+        destination = record.get("destination", "")
+        if not destination.startswith("resources/"):
+            continue
+        relative = destination[len("resources/"):]
+        target = view / relative
+        if ".." in PurePosixPath(relative).parts:
+            raise DomainError("unsafe_path", "Bundled resource destination is unsafe", {"path": destination})
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(root / record["source"]), str(target))
+    _BUNDLED_VIEW = view
+    return view
+
+
 def resources_root(*, project_root: Optional[Path] = None, user_root: Optional[Path],
                    requested_version: Optional[str] = None,
                    bundle_root: Optional[Path] = None) -> Path:
@@ -324,7 +359,7 @@ def resources_root(*, project_root: Optional[Path] = None, user_root: Optional[P
     bundled content while claiming the pinned version. Never creates a cache.
     """
     if user_root is None:
-        return (bundle_root or _package_root()) / "resources"
+        return bundled_resources_view(bundle_root)
     return resolve_resources(project_root=project_root, user_root=user_root,
                              requested_version=requested_version,
                              bundle_root=bundle_root).root
@@ -476,25 +511,15 @@ def _safe_relative(relative: str, label: str) -> PurePosixPath:
     return pure
 
 
-def _shell_quote(value: str) -> str:
-    """POSIX single-quote encoding for a fixed program path.
-
-    Hosts run hook commands through a shell, so the package path must be
-    encoded per platform rules. The path is a package-controlled constant;
-    no user text is interpolated. Anything outside the safe set (including
-    spaces) is single-quoted.
-    """
-    if not value:
-        return "''"
-    if all((char.isascii() and char.isalnum()) or char in "@%+=:,./-_" for char in value) \
-            and not value.startswith("-"):
-        return value
-    return "'" + value.replace("'", "'\\''") + "'"
-
-
 def _hook_command(semantic: str) -> str:
-    launcher = _package_root() / "bin" / "fstar-hook.cjs"
-    return "%s %s" % (_shell_quote(str(launcher)), semantic)
+    """The hook command registered on hosts (moved to integrations.base).
+
+    The launcher path is resolved from this package's real location, the
+    same root the integrations launcher_command computes; this wrapper keeps
+    the installer's historical internal name.
+    """
+    command, _installed = _integration_launcher_command(semantic)
+    return command
 
 
 def _semantic_for_shape(shape: Mapping) -> str:
@@ -511,17 +536,15 @@ def _semantic_for_shape(shape: Mapping) -> str:
 
 
 def _settings_file(host: str) -> str:
-    """The host settings/hooks file name, taken from the capability matrix.
+    """The host settings/hooks file name, via the host adapter (design §6).
 
-    The matrix is the only place that decides where a host's registrations
-    live; the installer never hardcodes a second opinion. Codex's user-level
-    hooks file (``~/.codex/hooks.json``) was verified live on 2026-11-20
-    (codex-cli 0.167.0): it is a real user-level layer carrying the same
-    PascalCase keys as the project file. Writing it is safe; the host only
-    RUNS the entries after the user's one-time trust review in the Codex TUI,
-    and the installer reports that fact instead of claiming live delivery.
+    The capability matrix (integrations) is the only place that decides where
+    a host's registrations live; the installer never hardcodes a second
+    opinion.
     """
-    cell = HOST_CAPABILITIES.get(host, {}).get("hooks")
+    from integrations import get_adapter
+
+    cell = get_adapter(host).capabilities().get("hooks")
     if not cell or cell.get("status") != "supported":
         raise DomainError("host_unsupported", "Host has no supported hooks channel",
                           {"host": host, "hosts": sorted(HOST_CAPABILITIES)})
@@ -537,7 +560,7 @@ def plan_install(*, operation: str, roots: Roots, bundle_root: Optional[Path] = 
 
     Native skills copies are always planned for hosts with a declared skills
     channel (R-003 rework): the Magpie library hand-over is a separate,
-    additive distribution owned by fstar.magpie and never suppresses a
+    additive distribution owned by the magpie plugin and never suppresses a
     native copy here.
     """
     if operation not in ("install", "update", "uninstall"):
@@ -565,11 +588,17 @@ def plan_install(*, operation: str, roots: Roots, bundle_root: Optional[Path] = 
     for record in bundle.get("files", []):
         source = record.get("source", "")
         _safe_relative(source, "package file")
-        if not source.startswith("resources/"):
+        if record.get("kind") != "resource" or not str(record.get("destination", "")).startswith("resources/"):
             # Launchers and Python modules stay inside the npm package; the
-            # installer never copies program files into the user root.
+            # installer never copies program files into the user root. After
+            # the restructure a resource is identified by its kind and
+            # destination (the source path moved into src/fstar/...).
             continue
-        relative = source[len("resources/"):]
+        # The plan/manifest record keeps the historical resources/...
+        # spelling derived from the manifest destination; the physical file
+        # is resolved later via _bundle_source_file (design §2.7).
+        relative = record["destination"][len("resources/"):]
+        source = "resources/" + relative
         _safe_relative(relative, "resource file")
         destination = cache_root / relative
         current_hash = None
@@ -940,11 +969,13 @@ def _plan_host_files(host: str, roots: Roots, operation: str, manifest: Optional
     client feature supplied only by the host's native skills directory
     (Magpie delivers skills through a single aggregated router skill and can
     never provide the per-skill commands). A Magpie library hand-over is a
-    separate additive distribution recorded by fstar.magpie; it never
+    separate additive distribution recorded by the magpie plugin; it never
     suppresses or retires a native copy.
     """
     entries = []
-    bundle_hashes = {record.get("source"): record.get("sha256") for record in bundle.get("files", [])}
+    # Host adaptations key on the plan's resources/... spelling, which after
+    # the restructure is the manifest destination (design §2.7).
+    bundle_hashes = {record.get("destination"): record.get("sha256") for record in bundle.get("files", [])}
     owned = {record.get("destination"): record for record in (manifest or {}).get("host_file_entries", [])
              if record.get("ownership") == "owned"}
     # Historical reuse records: an update may refresh one only when the whole
@@ -1170,24 +1201,6 @@ def _plan_stale_host_files(host: str, roots: Roots, operation: str, manifest: Op
             "bundle_root": str(roots.bundle_root) if roots.bundle_root else str(_package_root()),
         })
     return entries
-
-
-def _find_hook_group(document: Mapping, event: str, group: Mapping) -> Optional[dict]:
-    hooks = document.get("hooks")
-    if not isinstance(hooks, dict):
-        return None
-    groups = hooks.get(event)
-    if not isinstance(groups, list):
-        return None
-    for existing in groups:
-        if not isinstance(existing, dict):
-            continue
-        if existing.get("matcher") != group.get("matcher"):
-            continue
-        for hook in existing.get("hooks", []):
-            if isinstance(hook, Mapping) and _canonical(hook) == _canonical(group["hooks"][0]):
-                return existing
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1723,9 +1736,29 @@ def _reject_symlink_ancestors(path: Path, root: Path) -> None:
                           {"path": str(path), "resolved": str(resolved), "root": str(root)})
 
 
+def _bundle_source_file(source: str, bundle_root: Path) -> Path:
+    """Translate a plan ``resources/...`` source to its repository path.
+
+    Plan and manifest records keep the historical ``resources/...`` source
+    spelling (the recorded install baseline contract); after the package
+    restructure the physical files live at their new repository roots
+    recorded in package-assets.json (design §2.7). This resolves a
+    ``resources/<relative>`` plan source to the physical file via the
+    bundle manifest's destination mapping.
+    """
+    if not source.startswith("resources/"):
+        return bundle_root / source
+    manifest = load_bundle_manifest(bundle_root)
+    for record in manifest.get("files", []):
+        if record.get("destination") == source and record.get("kind") == "resource":
+            return bundle_root / record["source"]
+    raise DomainError("bundle_manifest_unavailable", "No bundled resource for plan source",
+                      {"source": source})
+
+
 def _source_bytes(entry: dict) -> bytes:
     bundle_root = Path(entry["bundle_root"]).resolve() if "bundle_root" in entry else _package_root()
-    target = (bundle_root / entry["source"]).resolve()
+    target = _bundle_source_file(entry["source"], bundle_root).resolve()
     if not _within(target, bundle_root) or not target.is_file():
         raise DomainError("unsafe_path", "Planned source is outside the bundle", {"path": str(target)})
     return target.read_bytes()
@@ -2001,65 +2034,10 @@ def _prune_empty_host_dir(directory: Path, roots: Roots) -> None:
         pass  # a prune failure never fails the uninstall
 
 
-def _read_settings(path: Path) -> dict:
-    if not path.exists():
-        return {}
-    try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise DomainError("host_settings_unreadable", "Cannot parse host settings JSON",
-                          {"path": str(path), "reason": str(exc)})
-    if not isinstance(document, dict):
-        raise DomainError("host_settings_unreadable", "Host settings must be a JSON object", {"path": str(path)})
-    return document
-
-
-def _append_hook(document: dict, entry: dict) -> int:
-    hooks = document.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        raise DomainError("host_settings_unreadable", "Host settings hooks must be an object",
-                          {"path": entry.get("settings_path")})
-    groups = hooks.setdefault(entry["event"], [])
-    if not isinstance(groups, list):
-        raise DomainError("host_settings_unreadable", "Host settings hook groups must be a list",
-                          {"path": entry.get("settings_path"), "event": entry["event"]})
-    group = {"matcher": entry["group"]["matcher"], "hooks": [dict(entry["hook"])]}
-    for existing in groups:
-        if not isinstance(existing, dict):
-            continue
-        if existing.get("matcher") == group["matcher"]:
-            for hook in existing.get("hooks", []):
-                if _canonical(hook) == _canonical(group["hooks"][0]):
-                    return 0
-            existing.setdefault("hooks", []).append(dict(group["hooks"][0]))
-            return 1
-    groups.append(group)
-    return 1
-
-
-def _remove_owned_hooks(document: dict, entry: dict) -> int:
-    """Remove only the exact owned entry (full-value match)."""
-    hooks = document.get("hooks")
-    if not isinstance(hooks, dict):
-        return 0
-    groups = hooks.get(entry["event"], [])
-    matches = [(group, hook) for group in groups if isinstance(group, dict)
-               and group.get("matcher") == entry["group"]["matcher"]
-               for hook in group.get("hooks", [])
-               if isinstance(hook, Mapping) and _canonical(hook) == _canonical(entry["hook"])]
-    # Duplicates make identity ambiguous: preserve all of them.
-    if len(matches) != 1:
-        return 0
-    group, hook = matches[0]
-    group["hooks"].remove(hook)
-    if not group["hooks"] and set(group) <= {"matcher", "hooks"}:
-        groups.remove(group)
-    if not groups:
-        hooks.pop(entry["event"], None)
-    if not hooks:
-        document.pop("hooks", None)
-    return 1
-
+# Settings document read/append/remove moved to integrations.base
+# (read_settings / append_hook / remove_owned_hooks); imported above under
+# their historical installer names (_read_settings / _append_hook /
+# _remove_owned_hooks).
 
 def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str, version: str) -> None:
     manifest = _load_manifest_safe(roots.user_root)[0] or {
@@ -2176,6 +2154,9 @@ def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str,
             host_files.pop(entry["destination"], None)
     manifest["host_file_entries"] = sorted(host_files.values(), key=lambda record: record["destination"])
     manifest["version"] = version
+    # P-004: every fresh install/update records the layout it installed
+    # with, so doctor and update can detect a stale layout later.
+    manifest["layout_version"] = PACKAGE_LAYOUT_VERSION
     manifest["transaction"] = {"operation_id": operation_id, "state": "committed",
                                 "at": utc_now(), "operation": plan["operation"]}
     _atomic_write_json(roots.user_root / ".install-manifest.json", manifest)
@@ -2189,6 +2170,9 @@ def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str,
         "hashes": baseline,
     })
     _atomic_write_bytes(roots.user_root / "version", ("%s\n" % version).encode("utf-8"))
+    # The cheap layout probe is kept current by every install/update too.
+    _atomic_write_bytes(roots.user_root / "layout-version",
+                        ("%s\n" % PACKAGE_LAYOUT_VERSION).encode("utf-8"))
     _write_cache_manifest(roots, plan, version)
 
 
@@ -2222,6 +2206,7 @@ def _write_cache_manifest(roots: Roots, plan: dict, version: str) -> None:
         "schema": BUNDLE_SCHEMA,
         "resource_version": version,
         "files": files,
+        "layout_version": PACKAGE_LAYOUT_VERSION,
     }
     _atomic_write_json(cache_root / "manifest.json", payload)
 
@@ -2453,7 +2438,7 @@ def _data_root(target_root: Path) -> Path:
     for project-shared/project-local, and the pointer target for
     user-directory. A user root keeps its own ``.fstar`` subdirectory.
     """
-    from .store import POINTER_FILE, _read_pointer, _safe_pointer_data_root
+    from ..core.store import POINTER_FILE, _read_pointer, _safe_pointer_data_root
     pointer = target_root / POINTER_FILE
     if pointer.is_file() and not pointer.is_symlink():
         record = _read_pointer(pointer)
@@ -2516,7 +2501,7 @@ def migrate(*, target_root: Path, from_schema: Optional[int] = None, to_schema: 
     if dry_run:
         return {"operation": "migrate", "from_schema": from_schema, "to_schema": to_schema,
                 "result": "dry-run", "operation_id": operation, "backup_root": str(backup_root)}
-    from .store import ensure_writable_layout
+    from ..core.store import ensure_writable_layout
     ensure_writable_layout(target_root)
     data_root = _data_root(target_root)
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -2561,7 +2546,7 @@ def rollback_migration(*, target_root: Path, transaction_id: str, restore=None) 
     if not backup_root.exists():
         raise DomainError("migration_unknown_transaction", "No backup directory for this transaction id",
                           {"transaction_id": transaction_id})
-    from .store import ensure_writable_layout
+    from ..core.store import ensure_writable_layout
     ensure_writable_layout(target_root)
     if restore is not None:
         restored = restore(backup_root)
@@ -2631,6 +2616,78 @@ def _doctor_host_files(resolved: Roots) -> List[dict]:
     return diagnostics
 
 
+def _doctor_layout(resolved: Roots) -> List[dict]:
+    """P-004 (design §4.3): layout consistency checks, read-only.
+
+    a) the fast probe ``<user_root>/layout-version`` against the code's
+       ``PACKAGE_LAYOUT_VERSION`` (missing probe = a pre-layout install);
+    b) the recorded layout on the install manifest;
+    c) the project ``config.yaml`` ``layout_version`` must not be higher
+       than what is installed (a newer-project-on-older-install state).
+    Each finding carries the exact repair command.
+    """
+    from . import layout as layout_module
+
+    diagnostics = []
+    installed = layout_module.detected_layout_version(resolved.user_root)
+    probe = resolved.user_root / layout_module.LAYOUT_VERSION_FILENAME
+    manifest, _problem = _load_manifest_safe(resolved.user_root)
+    if manifest is None:
+        # No install record: this user root has never seen the installer
+        # (an init-only project root), so there is no layout to check. An
+        # install stamps the markers; update migrates an old one.
+        return diagnostics
+    if installed is None:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISSING", "path": str(probe), "line": 1,
+            "message": "No package layout version recorded (pre-layout install)",
+            "details": {"target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` (migrates the layout automatically) or "
+                      "`fstar resource-migrate --layout`"})
+    elif installed < PACKAGE_LAYOUT_VERSION:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_OUTDATED", "path": str(probe), "line": 1,
+            "message": "Installed package layout %d is behind the code's layout %d"
+                       % (installed, PACKAGE_LAYOUT_VERSION),
+            "details": {"installed_layout_version": installed,
+                        "target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` (migrates the layout automatically) or "
+                      "`fstar resource-migrate --layout`"})
+    manifest_layout = None
+    try:
+        manifest_layout = int(manifest.get("layout_version"))
+    except (TypeError, ValueError):
+        pass
+    if manifest_layout is None:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISSING", "path": str(resolved.user_root / ".install-manifest.json"),
+            "line": 1,
+            "message": "Install manifest carries no layout_version",
+            "details": {"target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` or `fstar resource-migrate --layout`"})
+    elif manifest_layout is not None and installed is not None and manifest_layout != installed:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISMATCH", "path": str(resolved.user_root / ".install-manifest.json"),
+            "line": 1,
+            "message": "Install manifest layout %d disagrees with the recorded layout %d"
+                       % (manifest_layout, installed),
+            "details": {"manifest_layout_version": manifest_layout,
+                        "recorded_layout_version": installed},
+            "repair": "run `fstar resource-migrate --layout` to re-stamp both"})
+    if resolved.project_root is not None:
+        project_layout = layout_module.project_layout_version(resolved.project_root)
+        if project_layout is not None and installed is not None and project_layout > installed:
+            diagnostics.append({
+                "code": "LAYOUT_VERSION_AHEAD",
+                "path": str(resolved.project_root / ".fstar" / "config.yaml"), "line": 1,
+                "message": "Project config layout_version %d is ahead of the installed layout %d"
+                           % (project_layout, installed),
+                "details": {"project_layout_version": project_layout,
+                            "installed_layout_version": installed},
+                "repair": "run `fstar update` in the project"})
+    return diagnostics
+
+
 def _capability_report(resolved: Roots) -> dict:
     """The host capability matrix as doctor reports it.
 
@@ -2674,7 +2731,7 @@ def _doctor_magpie_ownership(resolved: Roots, status=None) -> List[dict]:
     distribution is unreachable. The diagnostic says exactly that; it never
     implies the workflow lost a skill and never asks for a fallback.
     """
-    from . import magpie as magpie_module
+    from ..plugins.registry.magpie import integration as magpie_module
 
     record = magpie_module.load_record(resolved.user_root)
     handed_over = []
@@ -2715,7 +2772,7 @@ def _doctor_resource_extra_hints(resolved: Roots, diagnostics: List[dict]) -> No
     count is not available cheaply (it would need a Magpie query), so it is
     omitted rather than guessed.
     """
-    from . import magpie as magpie_module
+    from ..plugins.registry.magpie import integration as magpie_module
 
     resource_extra = [item for item in diagnostics if item.get("code") == "RESOURCE_EXTRA"]
     if not resource_extra:
@@ -2748,6 +2805,8 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
            magpie_status=None) -> dict:
     """Read-only structural health report (PI-06)."""
     resolved = roots.resolved()
+    from . import layout as layout_module
+    installed_layout_version = layout_module.detected_layout_version(resolved.user_root)
     selection = resolve_resources(project_root=resolved.project_root, user_root=resolved.user_root,
                                   bundle_root=resolved.bundle_root, strict=False)
     # Version 10 predates the learning role. A project pinned to that
@@ -2780,6 +2839,7 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                                  journal.parent.name for journal in
                                  (resolved.user_root / "install-backups").glob("mig-res-*/journal.jsonl"))]
     host_file_diagnostics = _doctor_host_files(resolved)
+    layout_diagnostics = _doctor_layout(resolved)
     magpie_diagnostics = _doctor_magpie_ownership(resolved, magpie_status)
     capability_report = _capability_report(resolved)
     resource_diagnostics = [{"code": d.code, "path": d.path, "line": d.line,
@@ -2806,7 +2866,10 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                         + pending_diagnostics
                         + migration_diagnostics
                         + host_file_diagnostics
+                        + layout_diagnostics
                         + magpie_diagnostics),
+        "layout_version": {"package": PACKAGE_LAYOUT_VERSION,
+                           "installed": installed_layout_version},
         "capabilities": capability_report,
         "entries": {"total": len(entry_index.get("entries", [])),
                     "by_host": _entries_by_host(entry_index),
@@ -2825,6 +2888,7 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                     and not pending_diagnostics
                     and not migration_diagnostics
                     and not host_file_diagnostics
+                    and not layout_diagnostics
                     and not [item for item in magpie_diagnostics
                              if item.get("severity") != "info"]),
         "read_only": True,
@@ -2906,7 +2970,7 @@ def _schema_report(roots: Roots) -> dict:
     if roots.project_root:
         # The marker lives in the resolved data root, which is <repo>/.fstar for
         # project-shared/project-local and the pointer target for user-directory.
-        from .store import TaskStore
+        from ..core.store import TaskStore
         try:
             store = TaskStore(roots.project_root, user_home=roots.user_root, runtime_root=roots.runtime_root)
             data_root, storage_mode = store.fstar_root, store.storage_mode
@@ -2924,10 +2988,10 @@ def _schema_report(roots: Roots) -> dict:
     # command ran inside a linked worktree, so every non-worktree doctor
     # output stays byte-identical. Also covers the uninitialized case, where
     # no storage block exists yet but the init guidance must still surface.
-    from .project import doctor_worktree_report
+    from ..core.project import doctor_worktree_report
     worktree_report = doctor_worktree_report(roots.invoke_root, roots.project_root)
     if worktree_report is not None:
-        from .store import is_explicit_separate_worktree
+        from ..core.store import is_explicit_separate_worktree
         worktree_root = worktree_report.get("worktree_root")
         if worktree_root and is_explicit_separate_worktree(Path(worktree_root)):
             worktree_report["explicit_separate"] = True
@@ -2946,7 +3010,7 @@ def _storage_checks(roots: Roots, storage_mode, data_root: Path) -> list:
     """
     checks = []
     if storage_mode == "user-directory":
-        from .store import _read_registry, _registry_path
+        from ..core.store import _read_registry, _registry_path
         try:
             record = _read_registry(_registry_path(roots.user_root))
         except DomainError as exc:
@@ -2970,7 +3034,7 @@ def _storage_checks(roots: Roots, storage_mode, data_root: Path) -> list:
                        "detail": "Registered project id and data-root folder agree"
                                  if consistent else
                                  "Data-root folder does not match the registered project id"})
-        from .store import _linked_worktree_main_root, _shared_worktree_layout
+        from ..core.store import _linked_worktree_main_root, _shared_worktree_layout
         bound_matches = candidate.get("path") == str(roots.project_root)
         if not bound_matches and roots.project_root is not None:
             try:
@@ -3037,8 +3101,8 @@ def version_report(*, roots: Roots) -> dict:
 
 
 def register_commands(subparsers) -> None:
-    from .cli import OPTIONAL_HANDLER_ATTR
-    from .store import STORAGE_MODES
+    from ..cli import OPTIONAL_HANDLER_ATTR
+    from ..core.store import STORAGE_MODES
 
     install = subparsers.add_parser(
         "install", help="install packaged resources and verified host entries")
@@ -3065,6 +3129,10 @@ def register_commands(subparsers) -> None:
     update = subparsers.add_parser(
         "update", help="preview and apply resource changes for an existing install")
     update.add_argument("--dry-run", action="store_true", help="print the plan without writing")
+    update.add_argument("--prune-stale", action="store_true",
+                        help="also archive stale resource version directories (current + "
+                             "previous kept) to install-backups/stale-resources-<date>/; "
+                             "interactive confirmation, never a silent delete")
     update.add_argument("--modified", choices=list(CONFLICT_POLICIES), default="keep",
                         help="treatment for installer-owned files modified by the user")
     update.add_argument("--user-level", action="store_true",
@@ -3143,10 +3211,10 @@ def _resolve_skills_routing(args, roots: Roots, *, dry_run: bool) -> dict:
     Native copies are the installer's own business and are always planned; a
     preview (dry run) never stages, hands over, or writes the record.
     """
-    from .capability_adapters import MagpieDistributionAdapter
-    from .magpie import default_agents_source, route_skills
+    from ..plugins.capability_adapters import MagpieDistributionAdapter
+    from ..plugins.registry.magpie.integration import default_agents_source, route_skills
 
-    skills_root = _package_root() / "resources" / "skills"
+    skills_root = bundled_resources_view() / "skills"
     # S-5: the existing Magpie hand-over IS the distribution capability's
     # implementation, reached through the shared adapter interface. The
     # adapter's probe is the same read-only ``--version`` check route_skills
@@ -3176,7 +3244,7 @@ def _share_instructions(args, roots: Roots, routing: Mapping) -> Optional[dict]:
     for a native-only install, or when the capability cannot be used. A
     conflict with the user's own instructions keeps their content.
     """
-    from .magpie import share_instructions
+    from ..plugins.registry.magpie.integration import share_instructions
 
     if getattr(args, "native_only", False):
         return {"action": "skipped", "reason": "native-only install: Magpie was not consulted"}
@@ -3242,7 +3310,7 @@ def _initialize_storage_for_install(args, storage: str) -> None:
     silently move data); the existing mode is reported instead. A dry run
     initializes nothing.
     """
-    from .project import initialize_project
+    from ..core.project import initialize_project
 
     project = getattr(args, "project", None)
     root = Path(project).expanduser().resolve() if project else Path.cwd()
@@ -3263,13 +3331,13 @@ def _initialize_storage_for_install(args, storage: str) -> None:
 
 def _resolved_storage_mode(root: Path):
     """Storage mode of an initialized project, or None when uninitialized."""
-    from .store import _resolve_project_layout
+    from ..core.store import _resolve_project_layout
     try:
         _data_root, mode, _project_id, _moved = _resolve_project_layout(root, _tolerate_mismatch=True)
     except DomainError:
         return None
     marker = (root / ".fstar" / ".schema-version")
-    from .store import POINTER_FILE
+    from ..core.store import POINTER_FILE
     if mode == "user-directory" or (root / POINTER_FILE).is_file() or marker.is_file():
         return mode
     return None
@@ -3302,13 +3370,42 @@ def _handle_update(args):
     roots = _roots(args)
     if not args.dry_run:
         recover_pending(roots)
+    # P-004 (design §4.3): an installed layout behind the code's layout is
+    # migrated BEFORE the update plans against the old state. A dry run only
+    # reports what the layout migration would do.
+    layout_result = None
+    from . import layout as _layout
+    if _layout.layout_outdated(roots.user_root):
+        from .migrate import migrate_layout
+        if args.dry_run:
+            layout_result = migrate_layout(user_root=roots.user_root, dry_run=True)
+        else:
+            layout_result = migrate_layout(user_root=roots.user_root,
+                                           runtime_root=roots.runtime_root,
+                                           project_root=roots.project_root)
     plan = plan_install(operation="update", roots=roots, conflict_policy=args.modified,
                         explicit_roots=_explicit_roots(args),
                         named_hosts=_named_hosts(args))
     if args.dry_run:
         preview = _resolve_skills_routing(args, roots, dry_run=True)
-        return {"dry_run": True, **plan, "magpie": _routing_report(preview, None)}
+        result = {"dry_run": True, **plan, "magpie": _routing_report(preview, None)}
+        if layout_result is not None:
+            result["layout_migration"] = layout_result
+        return result
     result = {"dry_run": False, **apply_plan(plan, roots=roots), "warnings": plan["warnings"]}
+    # A fresh install/update at layout 2 keeps the probes current even when
+    # no migration ran (fresh roots start unstamped).
+    _layout.write_layout_markers(roots.user_root)
+    if layout_result is not None:
+        result["layout_migration"] = layout_result
+    stale = _layout.stale_resource_versions(roots.user_root)
+    if stale:
+        result["stale_resources_hint"] = (
+            "%d stale resource version directories detected; run "
+            "`fstar resource-migrate --prune-stale` to review and archive them "
+            "(explicit confirmation; never silently deleted)" % len(stale))
+    if stale and getattr(args, "prune_stale", False):
+        result["stale_resources"] = _layout.prune_stale_resources(roots.user_root)
     routing = _resolve_skills_routing(args, roots, dry_run=False)
     instructions = _share_instructions(args, roots, routing)
     result["magpie"] = _routing_report(routing, instructions)
@@ -3328,7 +3425,7 @@ def _handle_uninstall(args):
     # Uninstall does not consult or remove Magpie library skills. The public
     # rm command exists, but current library content cannot be verified via
     # a known public reader, so install/update retain stale entries too.
-    from .magpie import load_record, _library_state
+    from ..plugins.registry.magpie.integration import load_record, _library_state
 
     record = load_record(roots.user_root)
     handed_over = sorted(name for name, entry in (record.get("skills") or {}).items()

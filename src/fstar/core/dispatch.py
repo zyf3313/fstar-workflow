@@ -28,7 +28,7 @@ PAYLOAD_SCHEMA = "fstar.dispatch.v1"
 RESULT_SCHEMA = "fstar.dispatch.result.v1"
 CHANGE_SCHEMA = "fstar.change.v1"
 
-from .content import ROLES
+from ..agents import ROLES
 # "cancelled" is the interrupted-worker terminal status produced by interrupt
 # and checkpoint stops; harvest records no evidence for it (parent design §3.8
 # worker-result covers done/failed/cancelled recovery semantics).
@@ -189,7 +189,7 @@ def prepare_read_context(store: TaskStore, selection: dict, *,
                           task_ref: Optional[str] = None) -> dict:
     """Load coordinator-selected files; semantic relevance remains the caller's decision."""
     import hashlib
-    from .runtime.inject import read_budgets
+    from ..agents.inject import read_budgets
     selection = _require_dict(selection, "context selection")
     reason = _require_str(selection.get("selection_reason"), "selection_reason")
     if not reason.strip():
@@ -238,8 +238,8 @@ def prepare_read_context(store: TaskStore, selection: dict, *,
     # dispatch payload and the harvest record both tell the truth about what
     # the parent contributed.
     if task_ref and task_ref != "session-only":
-        from .runtime.inject import parent_context_inputs
-        from .runtime.inject import read_budgets as _read_budgets
+        from ..agents.inject import parent_context_inputs
+        from ..agents.inject import read_budgets as _read_budgets
         try:
             task = store.read(task_ref)
         except DomainError:
@@ -1623,7 +1623,7 @@ def _load_json_file(path: Optional[str], label: str) -> dict:
         # core CLI reader so two '-' flags in one command (e.g. harvest
         # --result - --payload -) fail deterministically instead of hanging
         # or silently reusing the other document.
-        from .cli import _read_stdin_json
+        from ..cli import _read_stdin_json
         return _read_stdin_json(label)
     try:
         with Path(path).open("r", encoding="utf-8") as stream:
@@ -1642,14 +1642,14 @@ def _service_from_args(args, *, session_only: bool = False) -> DispatchService:
         root = Path(args.project).expanduser() if args.project else Path.cwd()
         user = Path(args.user_data_root).expanduser() if getattr(args, "user_data_root", None) else None
         return DispatchService(TaskStore(root, user_home=user))
-    from .cli import _service
+    from ..cli import _service
     tasks = _service(args)
     return DispatchService(tasks.store, task_service=tasks)
 
 
 def register_commands(subparsers) -> None:
     """Register dispatch/interrupt/doc-edit on the CLI (AC-12)."""
-    from .cli import OPTIONAL_HANDLER_ATTR
+    from ..cli import OPTIONAL_HANDLER_ATTR
 
     # B-03: read-only schema reference; never touches tasks or the project.
     schema = subparsers.add_parser("schema", help="show a dispatch protocol schema and a minimal example")

@@ -16,8 +16,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import global_resources as gr  # noqa: E402
-from fstar import installer  # noqa: E402
+from fstar.install import global_resources as gr  # noqa: E402
+from fstar.install import installer  # noqa: E402
 
 
 def _write(path: Path, text: str) -> Path:
@@ -313,9 +313,9 @@ class TestSessionHint(GlobalResourcesCase):
     """Session-context integration: read-only check + explicit display operation."""
 
     def _session(self, session_id="s1"):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         import unittest.mock as mock
-        with mock.patch("fstar.installer.default_host_root", lambda user_root=None: self.home / ".claude"):
+        with mock.patch("fstar.install.installer.default_host_root", lambda user_root=None: self.home / ".claude"):
             return hooks.session_context({"session_id": session_id}, start=self.project,
                                          user_root=self.user_root,
                                          runtime_root=self.runtime_root)
@@ -500,7 +500,7 @@ class TestConcurrentDelivery(GlobalResourcesCase):
             "import sys, json, time\n"
             "from pathlib import Path\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar import global_resources as gr\n"
+            "from fstar.install import global_resources as gr\n"
             "while not Path(sys.argv[2]).exists():\n"
             "    time.sleep(0.002)\n"
             "print(json.dumps(gr.record_delivery(runtime_root=Path(sys.argv[1]),\n"

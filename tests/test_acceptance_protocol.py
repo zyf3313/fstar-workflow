@@ -25,11 +25,11 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fstar.dispatch import DispatchService, build_payload, build_result
-from fstar.evidence import file_digest, validate_rework_scope
-from fstar.models import DomainError
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, _REVISIT_DOCS, _docs_to_revisit, source_snapshot
+from fstar.core.dispatch import DispatchService, build_payload, build_result
+from fstar.core.evidence import file_digest, validate_rework_scope
+from fstar.core.models import DomainError
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, _REVISIT_DOCS, _docs_to_revisit, source_snapshot
 
 
 class Clock:

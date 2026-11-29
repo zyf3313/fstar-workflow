@@ -1,10 +1,10 @@
 """Host-facing entry for the four semantic hooks.
 
-Host registration commands execute ``python3 -m fstar.runtime <hook>`` with
+Host registration commands execute ``python3 -m fstar.agents <hook>`` with
 the host event payload as JSON on stdin and inject stdout into the session
 (the same mechanism the existing host hooks use). The explicit machine entry
 ``fstar hook <name>`` stays JSON-only; both paths call the same entry
-functions in ``fstar.runtime.hooks``.
+functions in ``fstar.agents.hooks``.
 
 Passive semantics: a missing task.json / uninitialized project is a silent
 exit 0 with no placeholder output, while routing/role injection still
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from ..models import DomainError
+from ..core.models import DomainError
 from . import hooks
 
 
@@ -62,7 +62,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     name = argv[0] if argv else ""
     if name not in hooks.HOOK_NAMES:
-        print("usage: python3 -m fstar.runtime {%s}" % "|".join(hooks.HOOK_NAMES), file=sys.stderr)
+        print("usage: python3 -m fstar.agents {%s}" % "|".join(hooks.HOOK_NAMES), file=sys.stderr)
         return 2
     payload = _read_payload()
     start = _start_from(payload)

@@ -20,13 +20,13 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fstar.crossproject import (CROSS_LINKS_KEY, CrossProjectService,
+from fstar.core.crossproject import (CROSS_LINKS_KEY, CrossProjectService,
                                 project_identity)
-from fstar.evidence import file_digest
-from fstar.models import DomainError, PHASES, validate_task
-from fstar.project import initialize_project
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.evidence import file_digest
+from fstar.core.models import DomainError, PHASES, validate_task
+from fstar.core.project import initialize_project
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 def _git(repo: Path) -> None:
@@ -137,7 +137,7 @@ class AcceptancePhaseCase(unittest.TestCase):
         self.assertIsNone(entered["acceptance"])
         self.assertTrue(any(e["type"] == "awaiting_acceptance" for e in entered["events"]))
         # The milestone event survives compaction.
-        from fstar.tasks import MILESTONES
+        from fstar.core.tasks import MILESTONES
         self.assertIn("awaiting_acceptance", MILESTONES)
 
     def test_active_lease_blocks_entering_awaiting(self):
@@ -370,7 +370,7 @@ class AcceptancePhaseCase(unittest.TestCase):
         # The "correction events compacted away" defect class: a phase
         # transition event that is not a milestone would be silently folded
         # into the summary and lost.
-        from fstar.tasks import MILESTONES, compact_events, make_event
+        from fstar.core.tasks import MILESTONES, compact_events, make_event
         for event_type in ("awaiting_acceptance", "rework_requested", "recheck_requested",
                            "reopened", "unified_acceptance"):
             self.assertIn(event_type, MILESTONES)
@@ -702,7 +702,7 @@ class UnifiedAcceptanceCase(unittest.TestCase):
         confirmation = self._source(mstore.read("root"))
         # The child write fails once: the master must stay in
         # awaiting_acceptance so the same confirmation can be retried.
-        from fstar.store import TaskStore as RealStore
+        from fstar.core.store import TaskStore as RealStore
         original_write = RealStore.write
         state = {"failed": False}
 
@@ -743,7 +743,7 @@ class PromptStatePhaseCase(unittest.TestCase):
         self.user_root = root / "user"
 
     def test_prompt_state_for_awaiting_acceptance_phase(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         actor = {"role": "user", "id": "user", "session": "s1"}
         self.service.create(name="root", title="R", description="", actor=actor, session_id="s1")
         with self.store.transaction():
@@ -760,7 +760,7 @@ class PromptStatePhaseCase(unittest.TestCase):
         self.assertEqual(before, self.store.read("root"))
 
     def test_session_context_describes_phase_without_writing(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         actor = {"role": "user", "id": "user", "session": "s1"}
         self.service.create(name="root", title="R", description="", actor=actor, session_id="s1")
         with self.store.transaction():

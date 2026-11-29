@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.project import initialize_project
-from fstar.store import TaskStore
-from fstar.tasks import TaskService
+from fstar.core.project import initialize_project
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -89,7 +89,7 @@ class LearnBridgeTests(unittest.TestCase):
         old.write_text("# Old\nFact.\n")
         inbound.write_text("# Inbound\n[old](old.md)\n")
         rename = {"owner": "project", "path": ".fstar/knowledge/context/old.md", "action": "rename", "rename_to": ".fstar/knowledge/context/new.md"}
-        from fstar.knowledge import load_catalog
+        from fstar.core.knowledge import load_catalog
         catalog = load_catalog(user_root=self.user, project_root=self.project)
         reviewed = [{"key": source.key, "digest": source.digest}
                     for source in list(catalog.documents) + list(catalog.indexes)]
@@ -155,7 +155,7 @@ class LearnBridgeTests(unittest.TestCase):
         # bridge owns the task lock. A separate revoker must wait for publication.
         ready = Path(self.tmp.name) / "ready"
         release = Path(self.tmp.name) / "release"
-        code_apply = 'import sys,time; from pathlib import Path; from fstar import learn_bridge as b; original=b.k.apply_change; ready=Path(sys.argv[1]); release=Path(sys.argv[2]);\ndef paused(*a,**kw):\n ready.touch()\n while not release.exists(): time.sleep(.01)\n return original(*a,**kw)\nb.k.apply_change=paused; sys.exit(b.main())'
+        code_apply = 'import sys,time; from pathlib import Path; from fstar.core import learn_bridge as b; original=b.k.apply_change; ready=Path(sys.argv[1]); release=Path(sys.argv[2]);\ndef paused(*a,**kw):\n ready.touch()\n while not release.exists(): time.sleep(.01)\n return original(*a,**kw)\nb.k.apply_change=paused; sys.exit(b.main())'
         env = dict(self.env, PYTHONPATH=str(ROOT / "src"))
         with self.subTest(order="publish then revoke"):
             proc = subprocess.Popen([sys.executable, "-c", code_apply, str(ready), str(release)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -167,7 +167,7 @@ class LearnBridgeTests(unittest.TestCase):
                 if time.monotonic() > deadline:
                     self.fail("bridge did not reach publication")
                 time.sleep(0.02)
-            code = 'from pathlib import Path; import sys; from fstar.store import TaskStore; from fstar.tasks import TaskService; s=TaskService(TaskStore(Path(sys.argv[1]),user_home=Path(sys.argv[2]),runtime_root=Path(sys.argv[3]))); s.disable_extension("task",extension_id="project-governance",authorization={"type":"test"},actor={"role":"user","id":"user","session":"s"})'
+            code = 'from pathlib import Path; import sys; from fstar.core.store import TaskStore; from fstar.core.tasks import TaskService; s=TaskService(TaskStore(Path(sys.argv[1]),user_home=Path(sys.argv[2]),runtime_root=Path(sys.argv[3]))); s.disable_extension("task",extension_id="project-governance",authorization={"type":"test"},actor={"role":"user","id":"user","session":"s"})'
             env = dict(self.env, PYTHONPATH=str(ROOT / "src"))
             revoke = subprocess.Popen([sys.executable, "-c", code, str(self.project), str(self.user), str(runtime)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
             self.addCleanup(lambda: revoke.kill() if revoke.poll() is None else None)

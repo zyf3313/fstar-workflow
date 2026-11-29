@@ -31,13 +31,35 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import installer  # noqa: E402
-from fstar.content import validate_resources  # noqa: E402
-from fstar.models import DomainError  # noqa: E402
-from fstar.runtime import hooks, inject, registration  # noqa: E402
+from fstar.install import installer  # noqa: E402
+from fstar.skills.registry import validate_resources  # noqa: E402
+from fstar.core.models import DomainError  # noqa: E402
+from fstar.agents import hooks, inject  # noqa: E402
+import integrations.registration_data as registration  # noqa: E402
 
 BUNDLE_ROOT = REPO
-BUNDLED_RESOURCES = REPO / "resources"
+# After the package restructure the bundled resources live in several source
+# roots; the cache fixture is assembled into one cache-shaped tree (the same
+# shape apply_plan materializes).
+def _assembled_bundle() -> Path:
+    bundle = REPO / ".fstar" / ".tmp-wiring-bundle"
+    if bundle.exists():
+        return bundle
+    import atexit
+
+    atexit.register(lambda: shutil.rmtree(bundle, ignore_errors=True))
+    bundle.mkdir(parents=True)
+    shutil.copytree(REPO / "resources", bundle, dirs_exist_ok=True)
+    shutil.copytree(REPO / "src" / "fstar" / "skills" / "resources",
+                    bundle / "skills", dirs_exist_ok=True)
+    shutil.copytree(REPO / "src" / "fstar" / "agents" / "resources",
+                    bundle / "agents", dirs_exist_ok=True)
+    shutil.copytree(REPO / "src" / "fstar" / "agents" / "resources" / "runtime",
+                    bundle / "runtime", dirs_exist_ok=True)
+    return bundle
+
+
+BUNDLED_RESOURCES = _assembled_bundle()
 
 
 def _sha(path: Path) -> str:
@@ -78,7 +100,7 @@ class WiringCase(unittest.TestCase):
         cache = self.user_root / "resources" / version
         if cache.exists():
             shutil.rmtree(cache)
-        shutil.copytree(BUNDLED_RESOURCES, cache,
+        shutil.copytree(_assembled_bundle(), cache,
                         ignore=shutil.ignore_patterns("package-assets.json"))
         (cache / "runtime" / "routing.md").write_text(routing, encoding="utf-8")
         # Role cards require simple frontmatter (validate_resources); the
@@ -113,8 +135,15 @@ class WiringCase(unittest.TestCase):
 class ResourceRootResolutionTests(WiringCase):
     def test_no_user_root_is_exactly_the_bundled_copy(self):
         # (a) unchanged behavior for fresh projects: no user root, no pin.
-        self.assertEqual(inject.resource_root(), BUNDLED_RESOURCES)
-        self.assertEqual(inject.resource_root(None, None), BUNDLED_RESOURCES)
+        # After the restructure the bundled copy is served through the
+        # installer's assembled cache-shaped view (the source files live in
+        # several repository roots), so the identity check is on the served
+        # content, not the physical directory.
+        for root in (inject.resource_root(), inject.resource_root(None, None)):
+            for relative in ("runtime/routing.md", "agents/fstar-implement.md",
+                             "skills/fstar-init/SKILL.md", "templates/task/plan.md"):
+                self.assertEqual(_sha(root / relative), _sha(BUNDLED_RESOURCES / relative),
+                                 relative)
         # Read creates nothing anywhere.
         before_user = self._tree(self.user_root)
         inject.resource_root(self.project_root, self.user_root)
@@ -280,7 +309,7 @@ class EntryIndexTests(WiringCase):
             encoding="utf-8")
 
     def test_help_directs_doctor_disk_verified_entries(self):
-        help_text = (BUNDLE_ROOT / "resources" / "skills" / "fstar-help" / "SKILL.md").read_text(encoding="utf-8")
+        help_text = (BUNDLED_RESOURCES / "skills" / "fstar-help" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("fstar --json doctor", help_text)
         self.assertIn("`entries` report", help_text)
         self.assertIn("absent index", help_text)

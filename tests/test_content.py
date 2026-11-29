@@ -6,15 +6,42 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.content import (ContentError, MAP_SCHEMA, REQUIRED_SLOTS, ROLES, SKILLS,
-                           TEMPLATES, build_artifact_map, extract_artifact,
-                           load_mapping, validate_resources)
-from fstar.evidence import EvidenceService
-from fstar.store import TaskStore
-from fstar.tasks import TaskService
+from fstar.agents import ROLES
+from fstar.core.content import (ContentError, MAP_SCHEMA, REQUIRED_SLOTS,
+                           build_artifact_map, extract_artifact,
+                           load_mapping)
+from fstar.core.evidence import EvidenceService
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService
+from fstar.skills.registry import SKILLS, TEMPLATES, validate_resources
+from fstar.core.evidence import EvidenceService
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "resources"
+# After the package restructure the bundled resources live in several source
+# roots (resources/ for templates+references, src/fstar/skills/resources,
+# src/fstar/agents/resources incl. runtime/). The tests exercise them as one
+# bundle-shaped tree (the same shape the installer materializes), assembled
+# here once per run.
+def _assembled_bundle() -> Path:
+    import shutil
+    import tempfile
+
+    bundle = Path(tempfile.mkdtemp(prefix="fstar-bundle-"))
+    shutil.copytree(ROOT / "resources", bundle, dirs_exist_ok=True)
+    shutil.copytree(ROOT / "src" / "fstar" / "skills" / "resources",
+                    bundle / "skills", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "src" / "fstar" / "agents" / "resources",
+                    bundle / "agents", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "src" / "fstar" / "agents" / "resources" / "runtime",
+                    bundle / "runtime", dirs_exist_ok=True)
+    return bundle
+
+
+RESOURCES = _assembled_bundle()
+atexit_register = __import__("atexit").register
+atexit_register(lambda: __import__("shutil").rmtree(RESOURCES, ignore_errors=True))
 
 
 def marker_mapping(kind="prd"):

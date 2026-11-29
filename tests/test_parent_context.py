@@ -14,11 +14,11 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fstar.dispatch import DispatchService, build_payload, build_result, prepare_read_context
-from fstar.models import DomainError
-from fstar.runtime import hooks, inject
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.dispatch import DispatchService, build_payload, build_result, prepare_read_context
+from fstar.core.models import DomainError
+from fstar.agents import hooks, inject
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:

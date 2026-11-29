@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from .evidence import EvidenceService
-from .models import DomainError
-from .store import TaskStore, find_project_root, checkout_project_root
-from .tasks import EXTENSIONS, TaskService, source_snapshot
+from .core.evidence import EvidenceService
+from .core.models import DomainError
+from .core.store import TaskStore, find_project_root, checkout_project_root
+from .core.tasks import EXTENSIONS, TaskService, source_snapshot
 
 
 def _actor(args, default_role="agent") -> dict:
@@ -270,7 +270,7 @@ def _attach_foreign_candidates(args, exc: DomainError) -> None:
     except DomainError:
         return
     try:
-        from .crossproject import foreign_task_candidates
+        from .core.crossproject import foreign_task_candidates
 
         found = foreign_task_candidates(store, task_ref)
     except Exception:
@@ -289,7 +289,7 @@ def _attach_foreign_candidates(args, exc: DomainError) -> None:
 
 
 def _static_clock():
-    from .tasks import utc_now
+    from .core.tasks import utc_now
     return utc_now()
 
 
@@ -484,8 +484,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--actor-role", choices=("user", "agent", "coordinator", "implement", "check", "steward"))
     subparsers = parser.add_subparsers(dest="command", required=True)
     register_core_commands(subparsers)
-    for module in ("project", "runtime", "dispatch", "installer", "crossproject",
-                   "global_resources", "magpie"):
+    # Optional modules after the package restructure: full dotted module
+    # paths relative to the fstar package (design §2.6). Bootstrap's generic
+    # branch imports fstar.<name>, so top-level modules stay single-segment.
+    for module in ("core.project", "agents", "core.dispatch", "install.installer",
+                   "core.crossproject", "install.global_resources",
+                   "plugins.registry.magpie"):
         _register_optional(subparsers, module)
     return parser
 
@@ -517,7 +521,7 @@ def main(argv=None) -> int:
         # intercepted BEFORE argparse because the subparsers are required and
         # would otherwise exit 2; argparse's action="version" has the same
         # conflict. Equivalent output to the installer's version command.
-        from .installer import roots_from_args, version_report
+        from .install.installer import roots_from_args, version_report
 
         tokens = list(sys.argv[1:] if argv is None else argv)
         overrides = {}

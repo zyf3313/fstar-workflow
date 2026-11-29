@@ -8,7 +8,7 @@ a throwaway directory. A test that wants a fake Magpie sets its own
 override (FSTAR_MAGPIE_BINARY / FSTAR_MAGPIE_AGENTS_SOURCE) and removes
 it again afterwards.
 
-The override is read at call time by fstar.magpie, so setting it here
+The override is read at call time by the magpie integration module, so setting it here
 covers every test module in this package.
 """
 import os

@@ -13,10 +13,10 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fstar.evidence import file_digest
-from fstar.models import DomainError
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.evidence import file_digest
+from fstar.core.models import DomainError
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:
@@ -174,7 +174,7 @@ class UnarchiveTests(OriginCase):
         self.assertEqual(identity, unarchived[0]["data"]["from"])
         self.assertEqual(["fix-1"], unarchived[0]["data"]["attached"])
         self.assertEqual("joint follow-up work", unarchived[0]["data"]["reason"])
-        from fstar.tasks import MILESTONES
+        from fstar.core.tasks import MILESTONES
         self.assertIn("unarchived", MILESTONES)
         # the parent can be re-archived together with the follow-up (A-001):
         # complete the follow-up, then archive the whole tree again.

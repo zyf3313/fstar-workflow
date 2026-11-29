@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fstar.cli import build_parser, main
-from fstar.dispatch import (
+from fstar.core.dispatch import (
     CHANGE_SCHEMA,
     PAYLOAD_SCHEMA,
     RESULT_SCHEMA,
@@ -23,10 +23,10 @@ from fstar.dispatch import (
     validate_payload,
     validate_result,
 )
-from fstar.evidence import file_digest
-from fstar.models import DomainError
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.evidence import file_digest
+from fstar.core.models import DomainError
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:
@@ -700,10 +700,10 @@ class ParallelReservationTests(DispatchCase):
             "import json, sys\n"
             "sys.path.insert(0, %r)\n" % str(Path(__file__).resolve().parents[1] / "src")
             + "from pathlib import Path\n"
-            "from fstar.dispatch import DispatchService\n"
-            "from fstar.store import TaskStore\n"
-            "from fstar.tasks import TaskService\n"
-            "from fstar.models import DomainError\n"
+            "from fstar.core.dispatch import DispatchService\n"
+            "from fstar.core.store import TaskStore\n"
+            "from fstar.core.tasks import TaskService\n"
+            "from fstar.core.models import DomainError\n"
             "store = TaskStore(Path(%r))\n" % str(self.project)
             + "service = DispatchService(store, task_service=TaskService(store))\n"
             "try:\n"
@@ -736,10 +736,10 @@ class ParallelReservationTests(DispatchCase):
             "import json, sys\n"
             "from pathlib import Path\n"
             "sys.path.insert(0, %r)\n" % str(Path(__file__).resolve().parents[1] / "src")
-            + "from fstar.dispatch import DispatchService\n"
-            "from fstar.store import TaskStore\n"
-            "from fstar.tasks import TaskService\n"
-            "from fstar.models import DomainError\n"
+            + "from fstar.core.dispatch import DispatchService\n"
+            "from fstar.core.store import TaskStore\n"
+            "from fstar.core.tasks import TaskService\n"
+            "from fstar.core.models import DomainError\n"
             "store = TaskStore(Path(%r))\n" % str(self.project)
             + "service = DispatchService(store, task_service=TaskService(store))\n"
             "try:\n"

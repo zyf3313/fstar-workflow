@@ -691,7 +691,7 @@ def unified_acceptance_children(store: TaskStore, ref: str) -> list:
 # -- CLI surface -------------------------------------------------------------
 
 def register_commands(subparsers) -> None:
-    from .cli import OPTIONAL_HANDLER_ATTR
+    from ..cli import OPTIONAL_HANDLER_ATTR
 
     cross = subparsers.add_parser("cross")
     cross_sub = cross.add_subparsers(dest="cross_command", required=True)
@@ -734,7 +734,7 @@ def _add_target(parser):
 
 
 def _service(args):
-    from .cli import _actor, _resolve_ref, _service as core_service
+    from ..cli import _actor, _resolve_ref, _service as core_service
     service = core_service(args)
     store = service.store
     ref = _resolve_ref(args, store) if hasattr(args, "task") else None

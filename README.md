@@ -624,6 +624,25 @@ fstar doctor                     # confirm everything is healthy
 A running session may have the previous resource version cached; restart the
 session (or clear/compact it) for the new version to take effect.
 
+### Layout upgrades: automatic migration or uninstall + reinstall
+
+`fstar update` also detects a package layout behind the installed code
+(layout 1 → 2 with the 0.11 package restructure) and runs the layout
+migration automatically before the update, reusing the installer's
+transaction machinery (snapshot/rollback/interrupted-recovery). You can run
+it explicitly with `fstar resource-migrate --layout` (add `--dry-run` for a
+read-only plan) and check the state any time with `fstar doctor` (it reports
+`LAYOUT_VERSION_*` findings with the repair command). Old resource version
+directories piling up under `~/.fstar/resources/` are never silently
+deleted: `fstar resource-migrate --prune-stale` first lists them, then
+archives them to `~/.fstar/install-backups/stale-resources-<date>/` only
+after an explicit confirmation (current + previous versions are kept).
+
+The equivalent alternative is uninstall + reinstall: `fstar uninstall` →
+delete `~/.fstar/resources/` (keep `install-backups/`) → `fstar install`.
+Both paths end on the current layout; the automatic migration keeps your
+per-project resource pins, while the reinstall resets them.
+
 ## Optional Magpie soft router (additional skills distribution)
 
 Native skill copies are **always installed**. Every host with a declared

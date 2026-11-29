@@ -37,12 +37,18 @@ import re
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from ..evidence import file_digest
-from ..extensions import grants, includes
-from ..models import DomainError
-from ..store import TaskStore
-from ..tasks import TaskService
-from . import inject, registration
+from ..core.evidence import file_digest
+from ..core.extensions import grants, includes
+from ..core.models import DomainError
+from ..core.store import TaskStore
+from ..core.tasks import TaskService
+from . import inject
+
+# The registration module moved out of the fstar package in the restructure
+# (design §2.2): host registration entries are host adaptation data and now
+# live in the top-level integrations package. `fstar hook plan` is a thin
+# read-only delegation to it.
+import integrations.registration_data as registration
 
 HOOK_NAMES = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
 HOOK_MARKER = inject.HOOK_MARKER
@@ -141,7 +147,7 @@ HOST_EVENT_MAP: Dict[str, Dict[str, dict]] = {
 
 
 def _clock() -> str:
-    from ..tasks import utc_now
+    from ..core.tasks import utc_now
     return utc_now()
 
 
@@ -395,9 +401,9 @@ def _migration_hint(located: dict, session_id: Optional[str], *,
     if runtime_root is None:
         runtime_root = user / "runtime"
     try:
-        from ..global_resources import (inspect_project, delivered_this_session,
+        from ..install.global_resources import (inspect_project, delivered_this_session,
                                         is_deferred, _project_identity)
-        from ..installer import load_bundle_manifest, default_host_root
+        from ..install.installer import load_bundle_manifest, default_host_root
         report = inspect_project(project_root=project_root, user_root=user,
                                  host_roots={"claude": default_host_root(user)})
         target = str(load_bundle_manifest().get("resource_version", ""))
@@ -745,7 +751,7 @@ def worker_result(result: Optional[dict] = None, *, start: Optional[Path] = None
     if not isinstance(dispatch_id, str) or not dispatch_id:
         raise DomainError("invalid_result", "Dispatch result requires a dispatch_id")
 
-    from ..dispatch import validate_payload as _validate_dispatch_payload
+    from ..core.dispatch import validate_payload as _validate_dispatch_payload
 
     located = inject.locate(start, user_root=user_root, runtime_root=runtime_root)
     store = located["store"]
@@ -795,7 +801,7 @@ def worker_result(result: Optional[dict] = None, *, start: Optional[Path] = None
             return {"status": status, "dispatch_id": dispatch_id, "recorded": False,
                     "skipped": "no_lease_token", "next": None}
         raise DomainError("invalid_lease", "Harvesting a result requires the current coordinator lease token", status=4)
-    from ..dispatch import DispatchService
+    from ..core.dispatch import DispatchService
     dispatch_service = DispatchService(store, clock=clock or _clock, task_service=service)
     if status == "cancelled":
         # Normalize to the protocol's terminal status vocabulary; the harvest
@@ -1206,7 +1212,7 @@ def _handle_session_context(args):
 
 
 def _extension_entries(args) -> list:
-    from ..dispatch import _require_list_or_json_entry
+    from ..core.dispatch import _require_list_or_json_entry
     return [_require_list_or_json_entry(entry, "extension") for entry in (args.extension or [])]
 
 

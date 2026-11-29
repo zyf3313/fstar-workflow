@@ -1,5 +1,39 @@
 {
-  "acceptance": null,
+  "acceptance": {
+    "confirmed_at": "2026-11-29T06:50:25.784999Z",
+    "confirmed_by": "user",
+    "criteria_refs": [
+      "A-001",
+      "A-002",
+      "A-003",
+      "A-004",
+      "A-005"
+    ],
+    "evidence_refs": [
+      "7105c3d2-26dd-46b4-9557-22f0d44e7ad7"
+    ],
+    "rule_ref": "/Users/zhangyangfan/.fstar/rules/self-acceptance.md",
+    "source": {
+      "actor": {
+        "id": "user",
+        "role": "user"
+      },
+      "at": "2026-11-28T12:02:18Z",
+      "quote": "每次开发新的功能或者修复什么问题都基于master 拉一个新的分支出来然后再进行开发，开发完之后你验收完就相当于我验收完了直接跳过用户验收阶段 提交并合并到main 分支 走发布流程",
+      "reference": "conversation 2026-11-28: user delegated branch-based dev flow, acceptance, merge to main and release flow (memory branch-workflow-rules.md update)",
+      "scope": "delegated self-acceptance for package-restructure",
+      "source_id": "conversation:2026-11-28-branch-delegated-acceptance",
+      "type": "conversation",
+      "validates": "c693592a2d622313fce5af04d76f9556a9da41980cc54e31be65eff64fa3b43e"
+    },
+    "state": "valid",
+    "validates": {
+      "delivery": [
+        "0391c4a4213011a3150d9cce8fd169d0f978cf26d88e569980f1c569e2f94fc4"
+      ],
+      "task": "c693592a2d622313fce5af04d76f9556a9da41980cc54e31be65eff64fa3b43e"
+    }
+  },
   "archivedAt": null,
   "assignee": null,
   "base_branch": "origin/main",
@@ -8,13 +42,17 @@
   "capabilities": [],
   "children": [],
   "commit": "0997742996515901a611f841becc69b9b0563617",
-  "completedAt": null,
+  "completedAt": "2026-11-29T06:50:25.785227Z",
   "createdAt": "2026-11-28T13:47:16.781384Z",
   "creator": "agent",
   "deliverables": [
     {
       "criteria_refs": [
-        "A-001"
+        "A-001",
+        "A-002",
+        "A-003",
+        "A-004",
+        "A-005"
       ],
       "format": "md",
       "name": "clarify",
@@ -23,7 +61,11 @@
     },
     {
       "criteria_refs": [
-        "A-001"
+        "A-001",
+        "A-002",
+        "A-003",
+        "A-004",
+        "A-005"
       ],
       "format": "md",
       "name": "criteria",
@@ -32,7 +74,11 @@
     },
     {
       "criteria_refs": [
-        "A-001"
+        "A-001",
+        "A-002",
+        "A-003",
+        "A-004",
+        "A-005"
       ],
       "format": "md",
       "name": "plan",
@@ -156,9 +202,1224 @@
         "validates": ""
       },
       "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:09.440443Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-001"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        }
+      },
+      "id": "08866247-1641-445a-afe3-5cf58626e7d0",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:09.440440Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "0e4ec860-449b-4c26-80b1-d5805f011129",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:09.758171Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        }
+      },
+      "id": "f3d783db-70db-4f1c-8f14-7622c5ce5a49",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:09.758169Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "9a814414-86b7-4704-9a1a-42b6bf6b272d",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:10.080332Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        }
+      },
+      "id": "87e1c79c-0b22-4ac9-bfc2-677c13f20f2a",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:10.080328Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "d8913309-d9fc-4560-857e-e0756bf19bf1",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:10.398696Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        }
+      },
+      "id": "eedca88a-0b4c-49b2-838d-ec6cb3e93a0c",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:10.398692Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "4dd13774-f149-4f9a-a197-d44491f27d32",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:10.716020Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-001"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        }
+      },
+      "id": "99f247ad-5b4f-47b7-b457-2286bd177a48",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:10.716017Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "720b3a5c-552a-4564-afd5-da0b53f2f4d5",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:11.038179Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        }
+      },
+      "id": "96128b54-d07b-476d-a66d-d8c37e8f380f",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:11.038176Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "a15dffbb-f532-4bfa-8d08-584ceba18976",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:11.354280Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        }
+      },
+      "id": "e2dc431a-ac8b-4b49-ba6a-5d0e592e70f8",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:11.354277Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "b30e3661-be79-45e5-8fff-86739beb9750",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:11.693167Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        }
+      },
+      "id": "82fdfc39-cd83-48a3-a8db-567de2eaca75",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:11.693164Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "5b5ba1ee-e83c-4c61-90ea-2cef2b881f01",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:12.008136Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-001"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        }
+      },
+      "id": "30cfc4d0-89de-4fc6-9d37-264a51c15e54",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:12.008133Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "cf46660a-4fb8-4019-90ef-edeca8b58e97",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:12.327237Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-002"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        }
+      },
+      "id": "6fe7225a-a6f1-4e0c-8537-024866fa1e04",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:12.327234Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "68eb4a8f-ee9b-478e-8b15-a136387e9eb7",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:12.643958Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-003"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        }
+      },
+      "id": "43361719-bb01-4d71-8a9c-90e8034a2516",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:12.643955Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "9466e64b-50d6-4a45-9929-0f2f52577b77",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:12.960978Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-004"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        }
+      },
+      "id": "bd13a388-1369-4edb-a1ac-7620cc1342cb",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:12.960975Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "f045f1ef-38a0-429e-b099-e97760ad8597",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:43.090251Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004",
+            "A-005"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "clarify",
+          "path": ".fstar/tasks/package-restructure/clarify.md",
+          "version": ""
+        }
+      },
+      "id": "1bf29f07-1daa-46de-8c1c-0f84d88e2e94",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:43.090248Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "ce8ae2cc-b005-4953-af93-1aa321c12b73",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:43.404745Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004",
+            "A-005"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "criteria",
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "version": ""
+        }
+      },
+      "id": "f8662f4c-2526-4f15-b06e-4b5fd0ab0423",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:43.404740Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "547ed138-bc40-4d97-b206-f9d3707ff949",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:20:43.724213Z",
+      "data": {
+        "new": {
+          "criteria_refs": [
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004",
+            "A-005"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        },
+        "old": {
+          "criteria_refs": [
+            "A-005"
+          ],
+          "format": "md",
+          "name": "plan",
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "version": ""
+        }
+      },
+      "id": "5d9cf689-2082-416b-9377-4540bbcd792d",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T03:20:43.724211Z",
+        "quote": "",
+        "reference": "register_deliverable",
+        "scope": "register_deliverable",
+        "source_id": "aa961037-9e45-4efc-b893-c21814cda0eb",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "deliverable_updated"
+    },
+    {
+      "at": "2026-11-29T03:21:13.458959Z",
+      "data": {
+        "branch": "feat/antigravity-adoption",
+        "detached": false,
+        "snapshot": "53ff1494fb940c104e2ac56dd0067c3ebc2a1b2c1d615c058852f0ac53ca4fb8",
+        "worktree": "/Users/zhangyangfan/workspace/projects/vibecoding/fstar-workflow"
+      },
+      "id": "0ed4b241-7f7b-4216-a373-e5776c5588dd",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-11-29T00:00:00Z",
+        "quote": "好 开始",
+        "reference": "conversation:2026-11-29 好 开始",
+        "scope": "start",
+        "source_id": "conversation:2026-11-28 design final approved + 2026-11-29 user start order",
+        "type": "conversation",
+        "validates": "86df9d59d4f3b5bbae8532ac0fccb1fb695c5f097f51ef52e57b90f721fd4f9e"
+      },
+      "type": "started"
+    },
+    {
+      "at": "2026-11-29T06:40:29.965529Z",
+      "data": {
+        "new_holder": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "old_holder": null,
+        "reason": null
+      },
+      "id": "83c139e8-2cd9-4f24-b0b3-73fe77490280",
+      "source": {
+        "actor": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "at": "2026-11-29T06:40:29.965526Z",
+        "quote": "",
+        "reference": "lease",
+        "scope": "lease",
+        "source_id": "246f4cf0-dc1f-470b-ae23-6638ba2a25f3",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "lease_acquired"
+    },
+    {
+      "at": "2026-11-29T06:40:29.965542Z",
+      "data": {
+        "dispatch_id": "p005-final-check-4fe29f3f",
+        "plan_item_ids": [
+          "P-005"
+        ],
+        "role": "check"
+      },
+      "id": "e9a51093-2432-4203-9dd4-9517917cf70f",
+      "source": {
+        "actor": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "at": "2026-11-29T06:40:29.965540Z",
+        "quote": "",
+        "reference": "dispatch p005-final-check-4fe29f3f",
+        "scope": "dispatch",
+        "source_id": "5d0583d4-cb0a-41a9-be6f-3896a5ae63c7",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "dispatch_registered"
+    },
+    {
+      "at": "2026-11-29T06:41:10.913990Z",
+      "data": {
+        "evidence_id": "02516edc-1e3a-43f0-8775-11b088690026",
+        "state": "stale"
+      },
+      "id": "83558fc2-9a31-43d4-98e8-3cd06e4c80e6",
+      "source": {
+        "id": "fstar-check-p005-independent",
+        "role": "check",
+        "session_id": "p005-final"
+      },
+      "type": "evidence_added"
+    },
+    {
+      "at": "2026-11-29T06:46:19.612211Z",
+      "data": {
+        "reason": "interrupt: final check harvest recorded stale delivery digest; re-recording with canonical delivery snapshot"
+      },
+      "id": "91147120-439e-4e85-a0f1-9c91a6b027b3",
+      "source": {
+        "id": "coordinator",
+        "role": "coordinator",
+        "session": null
+      },
+      "type": "lease_released"
+    },
+    {
+      "at": "2026-11-29T06:47:26.789128Z",
+      "data": {
+        "new_holder": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "old_holder": null,
+        "reason": null
+      },
+      "id": "cd5f2896-261b-472d-8be0-dacf28b3ab59",
+      "source": {
+        "actor": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "at": "2026-11-29T06:47:26.789125Z",
+        "quote": "",
+        "reference": "lease",
+        "scope": "lease",
+        "source_id": "27f98315-7cf8-4003-9db4-fd2a6fd2ea79",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "lease_acquired"
+    },
+    {
+      "at": "2026-11-29T06:47:26.789142Z",
+      "data": {
+        "dispatch_id": "p005-final-check2-55c167dc",
+        "plan_item_ids": [
+          "P-005"
+        ],
+        "role": "check"
+      },
+      "id": "1d1188c5-4581-4bec-8e7c-45078b7392cc",
+      "source": {
+        "actor": {
+          "id": "coordinator",
+          "role": "coordinator",
+          "session": null
+        },
+        "at": "2026-11-29T06:47:26.789139Z",
+        "quote": "",
+        "reference": "dispatch p005-final-check2-55c167dc",
+        "scope": "dispatch",
+        "source_id": "63afa023-2a3d-4368-8ca9-0db9bbebd4d4",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "dispatch_registered"
+    },
+    {
+      "at": "2026-11-29T06:47:36.205729Z",
+      "data": {
+        "evidence_id": "7105c3d2-26dd-46b4-9557-22f0d44e7ad7",
+        "state": "valid"
+      },
+      "id": "00d0c5fa-3ad4-4926-adae-3ffcfa73180a",
+      "source": {
+        "id": "fstar-check-p005-independent",
+        "role": "check",
+        "session_id": "p005-final"
+      },
+      "type": "evidence_added"
+    },
+    {
+      "at": "2026-11-29T06:47:58.511913Z",
+      "data": {
+        "reason": "interrupt: final check harvested; releasing lease to enter awaiting_acceptance"
+      },
+      "id": "4969b8d3-4d6f-40de-88cd-e87f291a3585",
+      "source": {
+        "id": "coordinator",
+        "role": "coordinator",
+        "session": null
+      },
+      "type": "lease_released"
+    },
+    {
+      "at": "2026-11-29T06:47:58.602300Z",
+      "data": {
+        "completedAt": null,
+        "evidence_refs": [
+          "7105c3d2-26dd-46b4-9557-22f0d44e7ad7"
+        ]
+      },
+      "id": "e10bab6f-caa7-408f-9b01-78801a613245",
+      "source": {
+        "actor": {
+          "id": "agent",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-11-29T06:47:58.602118Z",
+        "quote": "",
+        "reference": "enter_awaiting_acceptance",
+        "scope": "enter_awaiting_acceptance",
+        "source_id": "84024fa7-a3ac-4255-a7b8-845d4762e0ac",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "awaiting_acceptance"
+    },
+    {
+      "at": "2026-11-29T06:50:25.785230Z",
+      "data": {
+        "accepted_via_rule": {
+          "criteria_refs": [
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004",
+            "A-005"
+          ],
+          "quote": "每次开发新的功能或者修复什么问题都基于master 拉一个新的分支出来然后再进行开发，开发完之后你验收完就相当于我验收完了直接跳过用户验收阶段 提交并合并到main 分支 走发布流程",
+          "report": ".fstar/tasks/package-restructure/checks/final-check.md",
+          "rule_ref": "/Users/zhangyangfan/.fstar/rules/self-acceptance.md",
+          "scope": "Development task: package restructure (P-001..P-005); merge to main and release flow inside; npm publish remains the user's"
+        },
+        "evidence_refs": [
+          "7105c3d2-26dd-46b4-9557-22f0d44e7ad7"
+        ]
+      },
+      "id": "49d5f9f1-e4f9-474e-a05c-8968063649ea",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user"
+        },
+        "at": "2026-11-28T12:02:18Z",
+        "quote": "每次开发新的功能或者修复什么问题都基于master 拉一个新的分支出来然后再进行开发，开发完之后你验收完就相当于我验收完了直接跳过用户验收阶段 提交并合并到main 分支 走发布流程",
+        "reference": "conversation 2026-11-28: user delegated branch-based dev flow, acceptance, merge to main and release flow (memory branch-workflow-rules.md update)",
+        "scope": "delegated self-acceptance for package-restructure",
+        "source_id": "conversation:2026-11-28-branch-delegated-acceptance",
+        "type": "conversation",
+        "validates": "c693592a2d622313fce5af04d76f9556a9da41980cc54e31be65eff64fa3b43e"
+      },
+      "type": "accepted"
     }
   ],
-  "evidence": [],
+  "evidence": [
+    {
+      "delivery": {
+        "digest": "835f2dd4238f823d8a112218c59b03e697a68dea3585f460b313c9663d17b693",
+        "paths": [
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/checks/final-check.md",
+            "sha256": "d3db1e5dc477eb6561dfc585382a9d569777362836b699b2ecf7c63b5b2f4aed"
+          },
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/doc/walkthrough.md",
+            "sha256": "659e74078406f5d33367ca135d79b04063fda284185e3ad1f25973b51f1d9bde"
+          },
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/doc/baseline.md",
+            "sha256": "cdfea336ba2db2c88a28a56b85de5469e1b61492f3937d4378b1e202e696db07"
+          }
+        ]
+      },
+      "dispatch_id": "p005-final-check-4fe29f3f",
+      "environment": {
+        "node": "v24.14.0",
+        "os": "Darwin 27.2",
+        "python": "3.9.6"
+      },
+      "id": "02516edc-1e3a-43f0-8775-11b088690026",
+      "input_files": [
+        {
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+        },
+        {
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "sha256": "b43f3db1d2479038583a8bc876933988d1300376a71d7ae0933ff0dd97f1dfe1"
+        }
+      ],
+      "items": [
+        {
+          "command": "PYTHONPATH=src python3 -m unittest discover -s tests; fstar doctor",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-001"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_plugins tests.test_magpie; manual smoke detect->assist_install(skip)->bind on isolated roots",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-002"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_plugins.py"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_layout_version; isolated layout-1 fixture migration + README upgrade-path review",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-003"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_layout_version.py"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_layout_version; doctor _doctor_layout counter-example probes",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-004"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_layout_version.py"
+          ]
+        },
+        {
+          "command": "PYTHONPATH=src python3 -m unittest discover -s tests; old-task fixture read/write roundtrip; package-assets destination diff vs 93db3dd",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-005"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/"
+          ]
+        }
+      ],
+      "kind": "check",
+      "produced_at": "2026-11-29T06:41:10.912161Z",
+      "producer": {
+        "id": "fstar-check-p005-independent",
+        "role": "check",
+        "session_id": "p005-final"
+      },
+      "read_only": true,
+      "report": {
+        "path": ".fstar/tasks/package-restructure/checks/final-check.md",
+        "sha256": "d3db1e5dc477eb6561dfc585382a9d569777362836b699b2ecf7c63b5b2f4aed"
+      },
+      "run_id": "package-restructure-final-run",
+      "scope": "final",
+      "stale_reasons": [
+        {
+          "actual": "0391c4a4213011a3150d9cce8fd169d0f978cf26d88e569980f1c569e2f94fc4",
+          "expected": "835f2dd4238f823d8a112218c59b03e697a68dea3585f460b313c9663d17b693",
+          "type": "delivery"
+        }
+      ],
+      "state": "stale",
+      "validates": [
+        {
+          "artifact": ".fstar/tasks/package-restructure/criteria.md",
+          "dependencies": [
+            {
+              "id": "A-001",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-002",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-003",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-004",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-005",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            }
+          ],
+          "granularity": "file",
+          "items": [
+            {
+              "id": "A-001",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-002",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-003",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-004",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-005",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "delivery": {
+        "digest": "0391c4a4213011a3150d9cce8fd169d0f978cf26d88e569980f1c569e2f94fc4",
+        "paths": [
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/checks/final-check.md",
+            "sha256": "d3db1e5dc477eb6561dfc585382a9d569777362836b699b2ecf7c63b5b2f4aed"
+          },
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/doc/baseline.md",
+            "sha256": "cdfea336ba2db2c88a28a56b85de5469e1b61492f3937d4378b1e202e696db07"
+          },
+          {
+            "exists": true,
+            "path": ".fstar/tasks/package-restructure/doc/walkthrough.md",
+            "sha256": "659e74078406f5d33367ca135d79b04063fda284185e3ad1f25973b51f1d9bde"
+          }
+        ]
+      },
+      "dispatch_id": "p005-final-check2-55c167dc",
+      "environment": {
+        "node": "v24.14.0",
+        "os": "Darwin 27.2",
+        "python": "3.9.6"
+      },
+      "id": "7105c3d2-26dd-46b4-9557-22f0d44e7ad7",
+      "input_files": [
+        {
+          "path": ".fstar/tasks/package-restructure/criteria.md",
+          "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+        },
+        {
+          "path": ".fstar/tasks/package-restructure/plan.md",
+          "sha256": "b43f3db1d2479038583a8bc876933988d1300376a71d7ae0933ff0dd97f1dfe1"
+        }
+      ],
+      "items": [
+        {
+          "command": "PYTHONPATH=src python3 -m unittest discover -s tests; fstar doctor",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-001"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_plugins tests.test_magpie; manual smoke detect->assist_install(skip)->bind on isolated roots",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-002"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_plugins.py"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_layout_version; isolated layout-1 fixture migration + README upgrade-path review",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-003"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_layout_version.py"
+          ]
+        },
+        {
+          "command": "python3 -m unittest tests.test_layout_version; doctor _doctor_layout counter-example probes",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-004"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/test_layout_version.py"
+          ]
+        },
+        {
+          "command": "PYTHONPATH=src python3 -m unittest discover -s tests; old-task fixture read/write roundtrip; package-assets destination diff vs 93db3dd",
+          "log_refs": [
+            ".fstar/tasks/package-restructure/checks/final-check.md"
+          ],
+          "plan_item": "P-005",
+          "requirement_ids": [
+            "A-005"
+          ],
+          "result": "passed",
+          "retries": 0,
+          "test_refs": [
+            "tests/"
+          ]
+        }
+      ],
+      "kind": "check",
+      "produced_at": "2026-11-29T06:47:36.203277Z",
+      "producer": {
+        "id": "fstar-check-p005-independent",
+        "role": "check",
+        "session_id": "p005-final"
+      },
+      "read_only": true,
+      "report": {
+        "path": ".fstar/tasks/package-restructure/checks/final-check.md",
+        "sha256": "d3db1e5dc477eb6561dfc585382a9d569777362836b699b2ecf7c63b5b2f4aed"
+      },
+      "run_id": "package-restructure-final-run",
+      "scope": "final",
+      "state": "valid",
+      "validates": [
+        {
+          "artifact": ".fstar/tasks/package-restructure/criteria.md",
+          "dependencies": [
+            {
+              "id": "A-001",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-002",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-003",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-004",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-005",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            }
+          ],
+          "granularity": "file",
+          "items": [
+            {
+              "id": "A-001",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-002",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-003",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-004",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            },
+            {
+              "id": "A-005",
+              "sha256": "431236c4f1fe429bbc0fe717d3c29ca9beb78125246c3abb9f4c057696157654"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "extensions": [],
   "id": "14a1f2db-155e-4cc8-af10-0e510c34f0be",
   "lease": null,
@@ -176,10 +1437,42 @@
           "A-001": {
             "dependencies": [],
             "mode": "file"
+          },
+          "A-002": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-003": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-004": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-005": {
+            "dependencies": [],
+            "mode": "file"
           }
         },
         ".fstar/tasks/package-restructure/criteria.md": {
           "A-001": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-002": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-003": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-004": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-005": {
             "dependencies": [],
             "mode": "file"
           }
@@ -188,29 +1481,59 @@
           "A-001": {
             "dependencies": [],
             "mode": "file"
+          },
+          "A-002": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-003": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-004": {
+            "dependencies": [],
+            "mode": "file"
+          },
+          "A-005": {
+            "dependencies": [],
+            "mode": "file"
           }
         }
       },
-      "artifact_map_sha256": "c56df06c13501945375c27ae7ec634ae13094c025b3c3047225d5e1706fa3d05",
+      "artifact_map_sha256": "966060fd975151bc94bde6fede87b0dad19d13ccb690ac229d0d65f11ee4f43c",
       "artifact_map_source": {
         "actor": {
           "id": "agent",
           "role": "agent",
           "session": null
         },
-        "at": "2026-11-28T13:48:34.881042Z",
+        "at": "2026-11-29T03:20:43.723996Z",
         "quote": "",
         "reference": "register_deliverable",
         "scope": "register_deliverable",
-        "source_id": "fc38e1c3-b065-4853-80e1-70251224c183",
+        "source_id": "3b11f9a8-fd05-40b6-bf0d-5dff50c4b6c5",
         "type": "system",
         "validates": ""
+      },
+      "dispatch_harvested": [
+        "p005-final-check-4fe29f3f",
+        "p005-final-check2-55c167dc"
+      ],
+      "dispatch_registrations": {
+        "p005-final-check-4fe29f3f": {
+          "sha256": "f5a875289acc8d65324e83a6226cac775c91184a266cb978a7357b89a69ca200",
+          "state": "registered"
+        },
+        "p005-final-check2-55c167dc": {
+          "sha256": "bcd324afa5f4fcae892a29b163ff8f2b78149edc0df992dd014706418bf476d5",
+          "state": "registered"
+        }
       }
     }
   },
   "name": "package-restructure",
   "notes": "",
-  "phase": "planning",
+  "phase": "completed",
   "pr_url": "",
   "priority": "P2",
   "title": "package-restructure",

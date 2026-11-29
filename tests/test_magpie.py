@@ -16,7 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import magpie  # noqa: E402
+from fstar.plugins.registry.magpie import integration as magpie  # noqa: E402
 
 
 def _write(path: Path, text: str) -> Path:
@@ -849,7 +849,7 @@ class TestDistributionAdapter(MagpieCase):
         return json.loads((self.user_root / "magpie-integration.json").read_text(encoding="utf-8"))
 
     def _adapter(self, binary):
-        from fstar.capability_adapters import MagpieDistributionAdapter
+        from fstar.plugins.capability_adapters import MagpieDistributionAdapter
 
         return MagpieDistributionAdapter(
             probe_call=lambda: magpie.probe(binary=str(binary)),
@@ -877,7 +877,7 @@ class TestDistributionAdapter(MagpieCase):
         self.assertEqual(self._record()["skills"]["fstar-init"]["library"], "handed_over")
 
     def test_absent_magpie_probe_degrades_to_the_native_fallback(self):
-        from fstar.capability_adapters import CapabilityRegistry, CLASS_FALLBACKS
+        from fstar.plugins.capability_adapters import CapabilityRegistry, CLASS_FALLBACKS
 
         adapter = self._adapter(self._fake_binary(fail=True))
         registry = CapabilityRegistry({"distribution": adapter})
@@ -890,7 +890,7 @@ class TestDistributionAdapter(MagpieCase):
         self.assertFalse((self.user_root / "magpie-integration.json").exists())
 
     def test_missing_registry_degrades_for_every_class(self):
-        from fstar.capability_adapters import default_registry
+        from fstar.plugins.capability_adapters import default_registry
 
         report = default_registry().report()
         for name, entry in report["classes"].items():

@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.project import initialize_project
+from fstar.core.project import initialize_project
 
 ROOT = Path(__file__).resolve().parents[1]
 

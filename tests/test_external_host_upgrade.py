@@ -23,13 +23,26 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import installer  # noqa: E402
-from fstar.content import SKILLS  # noqa: E402
+from fstar.install import installer  # noqa: E402
+from fstar.skills.registry import SKILLS  # noqa: E402
 
 BUNDLE_ROOT = REPO
 BUNDLE_VERSION = str(installer.load_bundle_manifest(BUNDLE_ROOT)["resource_version"])
 NEXT_VERSION = "%s-next1" % BUNDLE_VERSION
 NEXT_BUNDLE_ROOT: Path | None = None
+
+
+def _bundled(relative: str) -> Path:
+    """The repository file for a resources/<relative> bundle path.
+
+    After the restructure the physical file lives where package-assets.json
+    records it; the manifest destination keeps the resources/... spelling.
+    """
+    manifest = installer.load_bundle_manifest(BUNDLE_ROOT)
+    for record in manifest["files"]:
+        if record.get("destination") == "resources/" + relative:
+            return REPO / record["source"]
+    raise AssertionError("no bundled resource: " + relative)
 
 
 def _sha_bytes(payload: bytes) -> str:
@@ -60,10 +73,18 @@ def next_bundle(tmp: Path) -> Path:
     """
     root = tmp / "next-bundle"
     resources = root / "resources"
+    # After the restructure the bundle keeps resources/ for templates and
+    # references plus the moved roots under src/fstar/; the synthetic bundle
+    # mirrors that layout so the manifest source paths stay valid.
     shutil.copytree(REPO / "resources", resources)
+    shutil.copytree(REPO / "src" / "fstar" / "skills" / "resources",
+                    root / "src" / "fstar" / "skills" / "resources")
+    shutil.copytree(REPO / "src" / "fstar" / "agents" / "resources",
+                    root / "src" / "fstar" / "agents" / "resources")
     changed = []
     for name in ("continue", "help"):
-        target = resources / "skills" / ("fstar-%s" % name) / "SKILL.md"
+        target = (root / "src" / "fstar" / "skills" / "resources"
+                  / ("fstar-%s" % name) / "SKILL.md")
         original = target.read_text(encoding="utf-8")
         target.write_text(original + "\nUpgraded by the synthetic next bundle.\n", encoding="utf-8")
         changed.append("resources/skills/fstar-%s/SKILL.md" % name)
@@ -71,7 +92,7 @@ def next_bundle(tmp: Path) -> Path:
     files = []
     for record in base["files"]:
         record = dict(record)
-        if record.get("source") in changed:
+        if record.get("destination") in changed:
             record["sha256"] = _sha(root / record["source"])
         files.append(record)
     # load_bundle_manifest reads bundle_root/resources/package-assets.json;
@@ -130,7 +151,7 @@ class ExternalUpgradeCase(unittest.TestCase):
         for _, relative in installer.HOST_FILE_KINDS["claude"]:
             destination = self.host_root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes((REPO / "resources" / relative).read_bytes())
+            destination.write_bytes(_bundled(relative).read_bytes())
         hooks = {}
         for shape in installer.registration.PLANS["claude"]:
             semantic = installer._semantic_for_shape(shape)
@@ -164,7 +185,7 @@ class TestA001UpgradeRecordedUnchangedExternalReuse(ExternalUpgradeCase):
         self.assertTrue(upgrades, plan["host_files"])
         self.assertIn(str(destination), {entry["destination"] for entry in upgrades})
         self.assertEqual(destination.read_bytes(),
-                         (self.next_bundle / "resources" / "skills" /
+                         (self.next_bundle / "src" / "fstar" / "skills" / "resources" /
                           "fstar-continue" / "SKILL.md").read_bytes())
         # The upgrade is a transactional write with backup, not a raw copy.
         written = [item for item in result["applied"]["files"]
@@ -177,8 +198,8 @@ class TestA001UpgradeRecordedUnchangedExternalReuse(ExternalUpgradeCase):
         # rollback correctness is unaffected because the journal, not the
         # backup copies, is what restore replays.
         self.assertIn(Path(written[0]["backup"]).read_bytes(),
-                      {(REPO / "resources" / "skills" / "fstar-continue" / "SKILL.md").read_bytes(),
-                       (REPO / "resources" / "skills" / "fstar-help" / "SKILL.md").read_bytes()})
+                      {_bundled("skills/fstar-continue/SKILL.md").read_bytes(),
+                       _bundled("skills/fstar-help/SKILL.md").read_bytes()})
         help_written = [item for item in result["applied"]["files"]
                         if item["path"] == str(self.host_root / "skills" / "fstar-help" / "SKILL.md")]
         self.assertEqual(help_written[0]["action"], "upgrade_external")
@@ -194,7 +215,7 @@ class TestA001UpgradeRecordedUnchangedExternalReuse(ExternalUpgradeCase):
         self.assertTrue(any(entry["action"] == "upgrade_external" for entry in plan["host_files"]))
         destination = self.host_root / "skills" / "fstar-help" / "SKILL.md"
         self.assertEqual(destination.read_bytes(),
-                         (self.next_bundle / "resources" / "skills" /
+                         (self.next_bundle / "src" / "fstar" / "skills" / "resources" /
                           "fstar-help" / "SKILL.md").read_bytes())
 
     def test_unchanged_external_reuse_is_reported_as_reuse_not_upgrade(self):
@@ -270,7 +291,7 @@ class TestA002PreserveUserOwnershipBoundaries(ExternalUpgradeCase):
         entry = next(e for e in plan["host_files"] if e["destination"] == str(destination))
         self.assertEqual(entry["action"], "conflict")
         self.assertEqual(destination.read_bytes(),
-                         (REPO / "resources" / "skills" / "fstar-continue" / "SKILL.md").read_bytes())
+                         _bundled("skills/fstar-continue/SKILL.md").read_bytes())
 
     def test_mismatched_record_identity_is_not_treated_as_owned(self):
         # A record whose hash was tampered (bytes no longer match the recorded
@@ -301,7 +322,7 @@ class TestA002PreserveUserOwnershipBoundaries(ExternalUpgradeCase):
         entry = next(e for e in plan["host_files"] if e["destination"] == str(destination))
         self.assertEqual(entry["action"], "conflict")
         self.assertEqual(destination.read_bytes(),
-                         (REPO / "resources" / "skills" / "fstar-continue" / "SKILL.md").read_bytes())
+                         _bundled("skills/fstar-continue/SKILL.md").read_bytes())
 
     def test_uninstall_keeps_externally_reused_files(self):
         # Discovering reuse roots for update never broadens uninstall: no
@@ -357,7 +378,7 @@ class TestA003DurableAuditableUpgrade(ExternalUpgradeCase):
         # The upgrade re-owns the file and records the bytes it actually wrote.
         self.assertEqual(record["ownership"], "owned")
         self.assertEqual(record["installed_hash"],
-                         _sha(self.next_bundle / "resources" / "skills"
+                         _sha(self.next_bundle / "src" / "fstar" / "skills" / "resources"
                               / "fstar-continue" / "SKILL.md"))
         self.assertEqual(record["version"], NEXT_VERSION)
         self.assertEqual(record["operation_id"], operation_id)
@@ -404,7 +425,7 @@ class TestA003DurableAuditableUpgrade(ExternalUpgradeCase):
         self.run_op("update", requested_version=NEXT_VERSION, bundle_root=self.next_bundle)
         self.run_op("update", requested_version=NEXT_VERSION, bundle_root=self.next_bundle)
         self.assertEqual(destination.read_bytes(),
-                         (self.next_bundle / "resources" / "skills"
+                         (self.next_bundle / "src" / "fstar" / "skills" / "resources"
                           / "fstar-continue" / "SKILL.md").read_bytes())
         user_bytes = b"the final user edit"
         destination.write_bytes(user_bytes)

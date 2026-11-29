@@ -733,7 +733,7 @@ def _init_separate_direct(worktree: Path, user_root: Path, *, context, storage,
     index, complete = _project_index(worktree, context)
     project_id = str(uuid.uuid4())
     files = [("index.md", index),
-             ("config.yaml", "schema_version: 1\nproject:\n  id: \"%s\"\n" % project_id),
+             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n" % project_id),
              (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n")]
     if mode == "project-local":
         files.append((STORAGE_MARKER_FILE, mode + "\n"))
@@ -812,7 +812,7 @@ def initialize_project(path: Path, user_root: Path, *, context: Optional[Project
     index, complete = _project_index(root, context)
     project_id = str(uuid.uuid4())
     files = [("index.md", index),
-             ("config.yaml", "schema_version: 1\nproject:\n  id: \"%s\"\n" % project_id),
+             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n" % project_id),
              (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n")]
     if mode == "project-local":
         # The mode must be discoverable from the data root: this mode has no
@@ -875,7 +875,7 @@ def _initialize_user_directory(root: Path, user_root: Path, *, context: Optional
                           "mode": "user-directory"}
     index, complete = _project_index(root, context)
     files = (("index.md", index),
-             ("config.yaml", "schema_version: 1\nproject:\n  id: \"%s\"\n  storage: user-directory\n" % project_id),
+             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n  storage: user-directory\n" % project_id),
              (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n"))
     if existing_pointer is None and (data_root / ".schema-version").is_file():
         # Same-name second project: a fresh UUID gives a fresh folder, so an

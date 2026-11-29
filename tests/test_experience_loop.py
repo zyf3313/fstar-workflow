@@ -11,12 +11,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.knowledge import (Applicability, ChangeIntent, Confirmation, KnowledgeEdit,
+from fstar.core.knowledge import (Applicability, ChangeIntent, Confirmation, KnowledgeEdit,
                              ReadSelection, ReviewedSource, SemanticAssessment, SourceRecord,
                              apply_change, load_catalog, load_context, parse_knowledge,
                              prepare_change, set_failure_hook)
-from fstar.models import DomainError
-from fstar.project import (DocumentReference, ProjectContext, TopicReference,
+from fstar.core.models import DomainError
+from fstar.core.project import (DocumentReference, ProjectContext, TopicReference,
                            initialize_project, initialize_user)
 
 RULE_ENFORCED = """---

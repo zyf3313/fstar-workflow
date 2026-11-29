@@ -20,11 +20,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fstar.cli import main
-from fstar.dispatch import DispatchService, build_payload, build_result
-from fstar.evidence import file_digest
-from fstar.models import DomainError
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.dispatch import DispatchService, build_payload, build_result
+from fstar.core.evidence import file_digest
+from fstar.core.models import DomainError
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -125,7 +125,7 @@ class SchemaEvidenceTests(FollowupCase):
         item = self.tasks.evidence.snapshot("root", artifact="example.txt", items=["A-001"])
         self.assertEqual(hashlib.sha256(b"hello\n").hexdigest(), item["items"][0]["sha256"])
         self.assertNotEqual(entries[0]["sha256"], item["items"][0]["sha256"])
-        from fstar.dispatch import validate_payload, validate_result
+        from fstar.core.dispatch import validate_payload, validate_result
         validate_payload(self.cli("schema", "payload")["example"])
         result = self.cli("schema", "result")["example"]
         self.assertEqual({}, result["input_baseline"])
@@ -205,7 +205,7 @@ class RegistrationReplayTests(FollowupCase):
         self.assertEqual(1, sum(e["type"] == "dispatch_registered" for e in self.store.read("root")["events"]))
 
     def test_legacy_registration_requires_new_id_without_rewriting_history(self):
-        from fstar.tasks import make_event
+        from fstar.core.tasks import make_event
         payload = self.payload()
         with self.store.transaction():
             task = self.store.read("root")

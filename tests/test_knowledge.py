@@ -15,13 +15,13 @@ import time
 import unittest
 from pathlib import Path
 
-from fstar.knowledge import (Applicability, ChangeIntent, Confirmation, KnowledgeEdit,
+from fstar.core.knowledge import (Applicability, ChangeIntent, Confirmation, KnowledgeEdit,
                              ReadSelection, ReportedConflict, ReviewedSource, SemanticAssessment,
                              SourceRecord, TopicChoice, apply_change, load_catalog, load_context,
                              parse_knowledge, prepare_change, recover_changes, resolve_context,
                              set_failure_hook)
-from fstar.models import DomainError
-from fstar.project import (DocumentReference, ProjectContext, TopicReference, initialize_project,
+from fstar.core.models import DomainError
+from fstar.core.project import (DocumentReference, ProjectContext, TopicReference, initialize_project,
                            initialize_user)
 
 REPOSITORY = Path(__file__).resolve().parent.parent
@@ -1173,13 +1173,13 @@ class ApplyTests(KnowledgeFixture):
             import sys
             sys.path.insert(0, %r)
             from pathlib import Path
-            from fstar.knowledge import (ChangeIntent, Confirmation, KnowledgeEdit, ReadSelection,
+            from fstar.core.knowledge import (ChangeIntent, Confirmation, KnowledgeEdit, ReadSelection,
                                          SemanticAssessment, SourceRecord, TopicChoice,
                                          apply_change, load_catalog, load_context, prepare_change)
             catalog = load_catalog(user_root=Path(%r), project_root=Path(%r))
             bundle = load_context(catalog, selection=ReadSelection(topics=("T-1",)))
             assessment = SemanticAssessment(
-                reviewed=tuple(__import__("fstar.knowledge", fromlist=["ReviewedSource"]).ReviewedSource(
+                reviewed=tuple(__import__("fstar.core.knowledge", fromlist=["ReviewedSource"]).ReviewedSource(
                     item.key, item.digest) for item in catalog.documents if item.effective),
                 coverage="complete")
             intent = ChangeIntent(summary="other writer", action="correct",
@@ -1443,7 +1443,7 @@ class ConsumerContractTests(KnowledgeFixture):
         self.assertEqual(before, sorted(str(path) for path in self.root.rglob("*")))
 
     def test_the_archive_view_stays_derived_from_task_records(self):
-        from fstar.store import TaskStore
+        from fstar.core.store import TaskStore
 
         store = TaskStore(self.project, user_home=self.user)
         archive = self.project / ".fstar" / "archive" / "2026-04" / "old-task"

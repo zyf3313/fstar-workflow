@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.config import ConfigError, load_config, parse_config
+from fstar.core.config import ConfigError, load_config, parse_config
 
 
 class ConfigTests(unittest.TestCase):

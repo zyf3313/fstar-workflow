@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from fstar.capability_adapters import (
+from fstar.plugins.capability_adapters import (
     CAPABILITY_CLASSES,
     CLASS_FALLBACKS,
     CapabilityAdapter,

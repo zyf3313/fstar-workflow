@@ -7,7 +7,7 @@ Four external capability classes share one small injectable contract:
   fstar's own role separation.
 - ``distribution`` — distributing fstar resources (skills) to agents without
   a native channel. The existing Magpie integration
-  (:mod:`fstar.magpie.route_skills`) is the actual implementation. Fallback:
+  (:mod:`fstar.plugins.registry.magpie.integration.route_skills`) is the actual implementation. Fallback:
   the native skills/hooks entries the installer always writes.
 - ``memory`` — durable knowledge storage outside the project data root.
   Fallback: the existing local knowledge storage under the fstar data root.
@@ -103,10 +103,10 @@ MISSING_ADAPTER = _MissingAdapter()
 class MagpieDistributionAdapter(CapabilityAdapter):
     """The distribution capability implemented by the existing Magpie path.
 
-    Probe/handshake reuse :func:`fstar.magpie.probe`-equivalent inputs that
+    Probe/handshake reuse :func:`~fstar.plugins.registry.magpie.integration.probe`-equivalent inputs that
     the CALLER supplies (an already computed :class:`MagpieStatus` or an
     injected probe callable). This adapter itself performs no subprocess
-    calls: mutating operations stay in :mod:`fstar.magpie` and keep their
+    calls: mutating operations stay in :mod:`fstar.plugins.registry.magpie.integration` and keep their
     existing call sites (installer install/update). The adapter only shapes
     availability/fallback decisions, and can wrap a ``route_skills`` call
     when one is explicitly handed in (the installer does that already; here

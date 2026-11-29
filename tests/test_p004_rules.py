@@ -16,10 +16,10 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fstar.models import DomainError
-from fstar.runtime import hooks
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.models import DomainError
+from fstar.agents import hooks
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:

@@ -1,7 +1,7 @@
 """End-to-end scenario suite for fstar (child task e2e-verify, design §4).
 
 Every scenario drives the REAL CLI and the REAL runtime hook entrypoints as
-subprocesses (``python3 -m fstar ...`` / ``python3 -m fstar.runtime <hook>``
+subprocesses (``python3 -m fstar ...`` / ``python3 -m fstar.agents <hook>``
 with ``PYTHONPATH=src`` and explicit temporary roots), never in-process API
 shortcuts. The only exceptions are steps the child design explicitly labels
 "internal-API setup" (persist_artifact_map and knowledge
@@ -223,7 +223,7 @@ class ScenarioCase(unittest.TestCase):
         if project is not None:
             env["FSTAR_PROJECT"] = str(project)
         process = self.run_process(
-            [sys.executable, "-m", "fstar.runtime", name],
+            [sys.executable, "-m", "fstar.agents", name],
             input=json.dumps(payload), text=True, capture_output=True, env=env,
             cwd=str(cwd or self.root), timeout=120)
         self._explicit_hook_env = set()
@@ -356,13 +356,13 @@ class ScenarioCase(unittest.TestCase):
             "import sys, json\n"
             "from pathlib import Path\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar.store import TaskStore\n"
-            "from fstar.tasks import TaskService\n"
+            "from fstar.core.store import TaskStore\n"
+            "from fstar.core.tasks import TaskService\n"
             "store = TaskStore(Path(%r), user_home=Path(%r), runtime_root=Path(%r))\n"
             "service = TaskService(store)\n"
             "function, args, kwargs = %r, %r, %r\n"
             "if function == 'persist_artifact_map':\n"
-            "    from fstar.content import extract_artifact, build_artifact_map, REQUIRED_SLOTS\n"
+            "    from fstar.core.content import extract_artifact, build_artifact_map, REQUIRED_SLOTS\n"
             "    artifact = next(iter(kwargs['mapping']))\n"
             "    template = {'artifact_type': 'prd', 'slots': {name: {'start_marker': '<!-- '+name+':start -->', 'end_marker': '<!-- '+name+':end -->'} for name in REQUIRED_SLOTS}, 'items': {'mode': 'explicit', 'entries': [{'id': 'R-001', 'start_marker': '<!-- R1:start -->', 'end_marker': '<!-- R1:end -->'}]}}\n"
             "    extracted = extract_artifact((store.project_root / artifact).read_text(), template, artifact=artifact)\n"
@@ -492,8 +492,8 @@ class PersistentLifecycleCase(ScenarioCase):
             "import sys, json\n"
             "from pathlib import Path\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar.store import TaskStore\n"
-            "from fstar.tasks import TaskService\n"
+            "from fstar.core.store import TaskStore\n"
+            "from fstar.core.tasks import TaskService\n"
             "store = TaskStore(Path(%r), user_home=Path(%r), runtime_root=Path(%r))\n"
             "service = TaskService(store)\n"
             "print(json.dumps(service.evidence.snapshot(%r, artifact=%r, items=%r), ensure_ascii=False))\n"
@@ -512,8 +512,8 @@ class PersistentLifecycleCase(ScenarioCase):
             "import sys, json\n"
             "from pathlib import Path\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar.store import TaskStore\n"
-            "from fstar.tasks import TaskService\n"
+            "from fstar.core.store import TaskStore\n"
+            "from fstar.core.tasks import TaskService\n"
             "store = TaskStore(Path(%r), user_home=Path(%r), runtime_root=Path(%r))\n"
             "service = TaskService(store)\n"
             "print(json.dumps(service.evidence.delivery_snapshot(%r), ensure_ascii=False))\n"
@@ -1679,7 +1679,7 @@ class S5KnowledgeChain(PersistentLifecycleCase):
         # S5-1 catalog/context/resolve with fixture rules/memory/specs
         self.build_knowledge_fixture()
         payload = self.knowledge_api("S5-1", (
-            "from fstar.knowledge import load_catalog, load_context, ReadSelection, resolve_context, SemanticAssessment, ReviewedSource, ReportedConflict\n"
+            "from fstar.core.knowledge import load_catalog, load_context, ReadSelection, resolve_context, SemanticAssessment, ReviewedSource, ReportedConflict\n"
             "catalog = load_catalog(user_root=%r, project_root=%r)\n"
             "bundle = load_context(catalog, selection=ReadSelection(topics=('T-e2e',)))\n"
             "reviewed = tuple(ReviewedSource(d.key, d.digest) for d in bundle.full_documents) + tuple(ReviewedSource(i.key, i.digest) for i in catalog.indexes)\n"
@@ -1756,7 +1756,7 @@ class S5KnowledgeChain(PersistentLifecycleCase):
 
     def knowledge_group_update(self):
         code = (
-            "from fstar.knowledge import (load_catalog, ReviewedSource, SemanticAssessment, KnowledgeEdit, ChangeIntent, SourceRecord, TopicChoice, prepare_change, Confirmation, apply_change)\n"
+            "from fstar.core.knowledge import (load_catalog, ReviewedSource, SemanticAssessment, KnowledgeEdit, ChangeIntent, SourceRecord, TopicChoice, prepare_change, Confirmation, apply_change)\n"
             "catalog = load_catalog(user_root=%r, project_root=%r)\n"
             "reviewed = tuple([ReviewedSource(d.key, d.digest) for d in catalog.documents if d.effective] + [ReviewedSource(i.key, i.digest) for i in catalog.indexes])\n"
             "assessment = SemanticAssessment(reviewed=reviewed, conflicts=(), coverage='complete')\n"
@@ -1836,7 +1836,7 @@ class S5KnowledgeChain(PersistentLifecycleCase):
         code = (
             "import sys, json\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar.knowledge import (load_catalog, load_context, ReadSelection,\n"
+            "from fstar.core.knowledge import (load_catalog, load_context, ReadSelection,\n"
             "    ReviewedSource, SemanticAssessment, KnowledgeEdit, ChangeIntent,\n"
             "    SourceRecord, TopicChoice, prepare_change)\n"
             "catalog = load_catalog(user_root=%r, project_root=%r)\n"
@@ -1860,7 +1860,7 @@ class S5KnowledgeChain(PersistentLifecycleCase):
         code = (
             "import sys, json\n"
             "sys.path.insert(0, %r)\n"
-            "from fstar.knowledge import (Confirmation, apply_change, load_catalog,\n"
+            "from fstar.core.knowledge import (Confirmation, apply_change, load_catalog,\n"
             "    load_context, ReadSelection, ReviewedSource, SemanticAssessment,\n"
             "    KnowledgeEdit, ChangeIntent, SourceRecord, TopicChoice, prepare_change)\n"
             "catalog = load_catalog(user_root=%r, project_root=%r)\n"

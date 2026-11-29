@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import unittest
 
-from fstar.dispatch import build_payload, build_result, validate_payload
-from fstar.models import DomainError
+from fstar.core.dispatch import build_payload, build_result, validate_payload
+from fstar.core.models import DomainError
 
 
 def editor_payload(task_ref, paths):
@@ -70,7 +70,7 @@ class EditorAllowedPathsTests(unittest.TestCase):
         self.assertNotIn("src/other.py", payload["allowed_paths"])
         validate_payload(payload)
         # The out-of-scope detection itself:
-        from fstar.dispatch import validate_result
+        from fstar.core.dispatch import validate_result
         validate_result(result)
         out_of_scope = sorted(set(result["changed_paths"]) - set(payload["allowed_paths"]))
         self.assertEqual(out_of_scope, ["src/other.py"])

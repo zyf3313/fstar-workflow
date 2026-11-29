@@ -12,9 +12,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.models import DomainError
-from fstar.project import GIT_EXCLUDE_LINE, initialize_project
-from fstar.store import POINTER_FILE, TaskStore, find_project_root, rebind_registered
+from fstar.core.models import DomainError
+from fstar.core.project import GIT_EXCLUDE_LINE, initialize_project
+from fstar.core.store import POINTER_FILE, TaskStore, find_project_root, rebind_registered
 
 
 def _git(repo: Path) -> None:
@@ -211,7 +211,7 @@ class UserDirectoryModeTests(StorageModeCase):
         repo = self._repo()
         initialize_project(repo, self.user_root, storage="user-directory")
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
-        from fstar.tasks import TaskService
+        from fstar.core.tasks import TaskService
         service = TaskService(store)
         agent = {"role": "agent", "id": "coordinator", "session": "s1"}
         service.create(name="root", title="Root", description="d", actor=agent, session_id="s1")
@@ -300,7 +300,7 @@ class RegistryRebindTests(StorageModeCase):
     def test_symlinked_absolute_data_root_is_refused(self):
         """A pointer whose absolute data_root is a symlink must be refused."""
         import os
-        from fstar.store import _read_pointer, _safe_pointer_data_root
+        from fstar.core.store import _read_pointer, _safe_pointer_data_root
         repo = self._repo()
         initialize_project(repo, self.user_root, storage="user-directory")
         record = json.loads((repo / POINTER_FILE).read_text(encoding="utf-8"))
@@ -322,7 +322,7 @@ class RegistryRebindTests(StorageModeCase):
     def test_config_layers_refuse_a_symlinked_pointer_data_root(self):
         """project_config_paths must not follow a symlinked pointer data root."""
         import os
-        from fstar.config import project_config_paths, load_config
+        from fstar.core.config import project_config_paths, load_config
         repo = self._repo()
         initialize_project(repo, self.user_root, storage="user-directory")
         record = json.loads((repo / POINTER_FILE).read_text(encoding="utf-8"))
@@ -338,7 +338,7 @@ class RegistryRebindTests(StorageModeCase):
 
 class DoctorStorageReportTests(StorageModeCase):
     def _doctor_storage(self, repo):
-        from fstar.installer import Roots, _schema_report
+        from fstar.install.installer import Roots, _schema_report
         roots = Roots(user_root=self.user_root, runtime_root=self.base / "runtime",
                       project_root=repo, host_roots={}, bundle_root=None)
         return _schema_report(roots)["storage"]
@@ -416,7 +416,7 @@ class HooksAcrossModesTests(StorageModeCase):
         repo = self._repo(name)
         initialize_project(repo, self.user_root, storage=storage)
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
-        from fstar.tasks import TaskService
+        from fstar.core.tasks import TaskService
         service = TaskService(store)
         agent = {"role": "agent", "id": "coordinator", "session": "s1"}
         service.create(name="demo", title="Demo", description="d", actor=agent, session_id="s1")
@@ -430,7 +430,7 @@ class HooksAcrossModesTests(StorageModeCase):
         return repo, store, service, task_dir
 
     def test_planning_and_governance_members_resolve_in_every_mode(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         for storage, name in (("project-shared", "shared"), ("project-local", "local"),
                               ("user-directory", "userdir")):
             with self.subTest(storage=storage):
@@ -440,7 +440,7 @@ class HooksAcrossModesTests(StorageModeCase):
                 self.assertEqual("specs", hooks._governance_member(repo, store.fstar_root / "specs" / "core.md"))
 
     def test_doc_change_hook_resolves_task_docs_in_every_mode(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         for storage, name in (("project-shared", "shared"), ("project-local", "local"),
                               ("user-directory", "userdir")):
             with self.subTest(storage=storage):
@@ -454,14 +454,14 @@ class HooksAcrossModesTests(StorageModeCase):
                 self.assertEqual(".fstar/tasks/demo/doc/prd.md", result["artifact"])
 
     def test_worker_context_accepts_task_outside_repository(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         repo, store, service, task_dir = self._setup("worker-userdir", "user-directory")
         result = hooks.worker_context({}, role="implement", task_ref="demo", start=repo,
                                       user_root=self.user_root, runtime_root=self.base / "runtime")
         self.assertEqual(str(task_dir), result["active_task"].removeprefix("Active task: "))
 
     def test_session_context_injects_the_project_index_in_every_mode(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         for storage, name in (("project-shared", "shared"), ("project-local", "local"),
                               ("user-directory", "userdir")):
             with self.subTest(storage=storage):
@@ -476,15 +476,15 @@ class LifecycleAcrossModesTests(StorageModeCase):
     """The full task lifecycle must behave the same in every storage mode."""
 
     def _service(self, repo):
-        from fstar.tasks import TaskService
+        from fstar.core.tasks import TaskService
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
         return store, TaskService(store)
 
     def _lifecycle(self, repo):
         """create -> start -> final check -> accept -> archive, in one mode."""
         import sys
-        from fstar.evidence import file_digest
-        from fstar.tasks import source_snapshot
+        from fstar.core.evidence import file_digest
+        from fstar.core.tasks import source_snapshot
         store, service = self._service(repo)
         agent = {"role": "agent", "id": "coordinator", "session": "s1"}
         user = {"role": "user", "id": "user", "session": "s1"}
@@ -578,7 +578,7 @@ Keep the core module free of feature flags.
         return store
 
     def _proposal(self, repo):
-        from fstar.knowledge import (ChangeIntent, KnowledgeEdit, ReviewedSource,
+        from fstar.core.knowledge import (ChangeIntent, KnowledgeEdit, ReviewedSource,
                                      SemanticAssessment, SourceRecord, TopicChoice,
                                      load_catalog, prepare_change)
         catalog = load_catalog(user_root=self.user_root, project_root=repo)
@@ -599,14 +599,14 @@ Keep the core module free of feature flags.
         return prepare_change(catalog, edits=edits, intent=intent, assessment=assessment)
 
     def test_knowledge_write_lands_in_the_data_root_in_every_mode(self):
-        from fstar.knowledge import apply_change
+        from fstar.core.knowledge import apply_change
         for storage, name in (("project-shared", "shared"), ("project-local", "local"),
                               ("user-directory", "userdir")):
             with self.subTest(storage=storage):
                 repo = self._repo(name)
                 store = self._seed(repo, storage)
                 proposal = self._proposal(repo)
-                from fstar.knowledge import Confirmation
+                from fstar.core.knowledge import Confirmation
                 confirmation = Confirmation(disposition="approved", source_type="conversation",
                                            source_ref="chat#42", quote="yes please",
                                            confirmed_at="2026-04-01",

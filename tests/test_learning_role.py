@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fstar.dispatch import build_payload, build_result
-from fstar.models import DomainError
-from fstar.runtime import hooks
+from fstar.core.dispatch import build_payload, build_result
+from fstar.core.models import DomainError
+from fstar.agents import hooks
 
 
 class LearningRoleTests(unittest.TestCase):
