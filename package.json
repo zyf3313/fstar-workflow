@@ -16,6 +16,7 @@
     "bin/fstar-bootstrap.py",
     "src/fstar/**/*.py",
     "src/fstar/**/*.md",
+    "integrations/**/*.py",
     "resources/**/*.md",
     "resources/**/*.yaml",
     "resources/**/*.json",

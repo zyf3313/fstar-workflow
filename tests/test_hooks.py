@@ -8,7 +8,8 @@ from pathlib import Path
 
 from fstar.core.evidence import EvidenceService, file_digest
 from fstar.core.models import DomainError
-from fstar.agents import hooks, inject, registration
+from fstar.agents import hooks, inject
+import integrations.registration_data as registration  # noqa: E402
 from fstar.core.store import TaskStore
 from fstar.core.tasks import TaskService, source_snapshot
 

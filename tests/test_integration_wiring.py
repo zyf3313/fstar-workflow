@@ -34,7 +34,8 @@ sys.path.insert(0, str(REPO / "src"))
 from fstar.install import installer  # noqa: E402
 from fstar.skills.registry import validate_resources  # noqa: E402
 from fstar.core.models import DomainError  # noqa: E402
-from fstar.agents import hooks, inject, registration  # noqa: E402
+from fstar.agents import hooks, inject  # noqa: E402
+import integrations.registration_data as registration  # noqa: E402
 
 BUNDLE_ROOT = REPO
 # After the package restructure the bundled resources live in several source

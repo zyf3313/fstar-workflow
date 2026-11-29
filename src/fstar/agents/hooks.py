@@ -42,7 +42,13 @@ from ..core.extensions import grants, includes
 from ..core.models import DomainError
 from ..core.store import TaskStore
 from ..core.tasks import TaskService
-from . import inject, registration
+from . import inject
+
+# The registration module moved out of the fstar package in the restructure
+# (design §2.2): host registration entries are host adaptation data and now
+# live in the top-level integrations package. `fstar hook plan` is a thin
+# read-only delegation to it.
+import integrations.registration_data as registration
 
 HOOK_NAMES = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
 HOOK_MARKER = inject.HOOK_MARKER

@@ -17,6 +17,10 @@ import sys
 from pathlib import Path
 
 _SRC = Path(__file__).resolve().parent.parent / "src"
+# The host integrations package (design §6) sits BESIDE src/, at the package
+# root; the installer imports it as a top-level ``integrations`` package, so
+# the package root is on sys.path too.
+_ROOT = _SRC.parent
 
 # After the package restructure (design §2.6) the modules that moved into
 # subpackages keep their bootstrap keyword; the mapping below resolves the
@@ -29,6 +33,7 @@ _MODULE_ALIASES = {
     "knowledge": "core.knowledge",
     "installer": "install.installer",
     "global_resources": "install.global_resources",
+    "magpie": "plugins.registry.magpie",
 }
 
 
@@ -41,6 +46,7 @@ def main(argv=None) -> int:
     import importlib
 
     sys.path.insert(0, str(_SRC))
+    sys.path.insert(0, str(_ROOT))
     if module_name == "cli":
         # The main CLI surface: fstar.cli owns argparse and optional-module
         # dispatch, including the installer commands.

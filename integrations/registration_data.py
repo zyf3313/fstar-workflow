@@ -1,5 +1,13 @@
 """Read-only host registration shapes for the four semantic hooks.
 
+Moved verbatim from ``src/fstar/agents/registration.py`` (package restructure
+design §2.2/§6: registration outputs host-side registration entries, i.e.
+host adaptation data, so it belongs in integrations/, not in the agents
+runtime package). The hook SEMANTIC names, the launcher command resolution,
+and the shell quoting now live in ``integrations.base`` (this module imports
+them from there); the plan shape data below is byte-identical to the
+pre-restructure module.
+
 ``fstar hook plan --host claude|codex`` outputs the registration entries this
 package would need on that host. It never writes host settings: the actual
 append/dedup/uninstall belongs to package-install (child design §7). Every
@@ -13,47 +21,11 @@ event is unavailable (see hooks.HOST_EVENT_MAP).
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Dict, Tuple
 
-from ..core.models import DomainError
+from fstar.core.models import DomainError
 
-HOOK_SEMANTICS = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
-
-# The command line the host would execute for each semantic hook. The
-# installed launcher (bin/fstar-hook.cjs) is what package-install actually
-# registers (installer._hook_command); the ``fstar hook <name>`` CLI entry is
-# the same code path the boundary fallback uses, so host-event and fallback
-# execution cannot diverge. The launcher path is resolved from this package's
-# real location (npm bin symlink compatible); when the launcher file is not
-# present next to the package (source checkout without bin/), the plan keeps
-# the interpreter form and says so — it never claims an installed launcher
-# that does not exist on disk.
-def _launcher_command(semantic: str) -> Tuple[str, bool]:
-    launcher = Path(__file__).resolve().parents[3] / "bin" / "fstar-hook.cjs"
-    # agents/registration.py -> fstar/ -> src/ -> package root: parents[3].
-    if launcher.is_file():
-        return "%s %s" % (installer_shell_quote(str(launcher)), semantic), True
-    return "python3 -m fstar.agents %s" % semantic, False
-
-
-def installer_shell_quote(value: str) -> str:
-    """POSIX single-quote encoding for the fixed launcher path.
-
-    Same rules as the installer's hook command: the path is a package
-    constant, no user text is interpolated, and anything outside the safe set
-    is single-quoted.
-    """
-    if not value:
-        return "''"
-    if all((char.isascii() and char.isalnum()) or char in "@%+=:,./-_" for char in value) \
-            and not value.startswith("-"):
-        return value
-    return "'" + value.replace("'", "'\\''") + "'"
-
-
-def _hook_commands() -> Dict[str, Tuple[str, bool]]:
-    return {semantic: _launcher_command(semantic) for semantic in HOOK_SEMANTICS}
+from .base import HOOK_SEMANTICS, hook_commands as _hook_commands
 
 # Claude Code settings.json shape (verified against Claude Code 2.1.312 and
 # the locally registered hooks in this repository's .claude/settings.json):

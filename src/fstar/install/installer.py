@@ -40,20 +40,38 @@ from ..core.config import ConfigError, load_config
 from ..agents import ROLES
 from ..skills.registry import SKILLS, validate_resources
 from ..core.models import DomainError
-from ..agents import registration
 from ..core.store import find_project_root, checkout_project_root
+# Host registration entries and capability matrix moved to the top-level
+# integrations package (design §6); imported under the historical name so
+# every consumer keeps reading registration.PLANS / registration.plan.
+import integrations.registration_data as registration
 
 MANIFEST_SCHEMA = "fstar.install.v1"
 ENTRY_INDEX_SCHEMA = "fstar.entries.v1"
 BUNDLE_SCHEMA = "fstar.package-assets.v1"
-SUPPORTED_HOSTS = ("claude", "codex")
+# Host adaptation moved to the top-level integrations package (design §6);
+# these names stay re-exported here because tests and the resource commands
+# patch/consume them at the installer module (mock.patch(
+# "fstar.install.installer.default_host_root") patches this binding).
+from integrations.base import (  # noqa: E402
+    SUPPORTED_HOSTS,
+    default_host_root,
+    default_codex_host_root,
+    read_settings as _read_settings,
+    append_hook as _append_hook,
+    remove_owned_hooks as _remove_owned_hooks,
+    find_hook_group as _find_hook_group,
+    hook_commands as _integration_hook_commands,
+    shell_quote as _shell_quote,
+    HOOK_SEMANTICS,
+    launcher_command as _integration_launcher_command,
+)
 # The single source of truth for what each host can carry (R-001/D-001):
 # installer execution and doctor reporting both read this matrix; nothing
 # outside it is ever attempted and unverified cells are never reported as
 # guaranteed.
 HOST_CAPABILITIES = registration.HOST_CAPABILITIES
 HOST_CAPABILITY_KINDS = ("hooks", "skills", "agents", "instructions")
-HOOK_SEMANTICS = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
 CONFLICT_POLICIES = ("keep", "overwrite", "new")
 # Capability/resource invariants reported by doctor (parent design §4.4).
 EXPECTED_COUNTS = {
@@ -180,31 +198,6 @@ def _package_root() -> Path:
     # The npm package root: src/fstar/install/installer.py -> three parents
     # up (install/ -> fstar/ -> src/ -> package root).
     return Path(__file__).resolve().parents[3]
-
-
-def default_host_root(user_root: Optional[Path] = None) -> Path:
-    """The host root a default install/update targets (PI-I3 global default).
-
-    Global is the default delivery target (R-001/D-001): the user-level
-    ``~/.claude`` skills/agents/hooks entry, explicitly derived from the same
-    user root the cache lives under so tests and tools can redirect it as one
-    unit. ``~`` still expands through ``Path.home()``, so a redirected HOME in
-    tests isolates the real host settings.
-    """
-    return Path.home() / ".claude"
-
-
-def default_codex_host_root() -> Path:
-    """The Codex user-level root (``$CODEX_HOME`` or ``~/.codex``).
-
-    The matrix declares Codex's user-level hooks file and skills directory
-    under the Codex home, so the root follows the same rule the host itself
-    uses: ``CODEX_HOME`` when it is set, the default location otherwise.
-    """
-    override = os.environ.get("CODEX_HOME")
-    if override:
-        return Path(override).expanduser()
-    return Path.home() / ".codex"
 
 
 def load_bundle_manifest(bundle_root: Optional[Path] = None) -> dict:
@@ -517,25 +510,15 @@ def _safe_relative(relative: str, label: str) -> PurePosixPath:
     return pure
 
 
-def _shell_quote(value: str) -> str:
-    """POSIX single-quote encoding for a fixed program path.
-
-    Hosts run hook commands through a shell, so the package path must be
-    encoded per platform rules. The path is a package-controlled constant;
-    no user text is interpolated. Anything outside the safe set (including
-    spaces) is single-quoted.
-    """
-    if not value:
-        return "''"
-    if all((char.isascii() and char.isalnum()) or char in "@%+=:,./-_" for char in value) \
-            and not value.startswith("-"):
-        return value
-    return "'" + value.replace("'", "'\\''") + "'"
-
-
 def _hook_command(semantic: str) -> str:
-    launcher = _package_root() / "bin" / "fstar-hook.cjs"
-    return "%s %s" % (_shell_quote(str(launcher)), semantic)
+    """The hook command registered on hosts (moved to integrations.base).
+
+    The launcher path is resolved from this package's real location, the
+    same root the integrations launcher_command computes; this wrapper keeps
+    the installer's historical internal name.
+    """
+    command, _installed = _integration_launcher_command(semantic)
+    return command
 
 
 def _semantic_for_shape(shape: Mapping) -> str:
@@ -552,17 +535,15 @@ def _semantic_for_shape(shape: Mapping) -> str:
 
 
 def _settings_file(host: str) -> str:
-    """The host settings/hooks file name, taken from the capability matrix.
+    """The host settings/hooks file name, via the host adapter (design §6).
 
-    The matrix is the only place that decides where a host's registrations
-    live; the installer never hardcodes a second opinion. Codex's user-level
-    hooks file (``~/.codex/hooks.json``) was verified live on 2026-11-20
-    (codex-cli 0.167.0): it is a real user-level layer carrying the same
-    PascalCase keys as the project file. Writing it is safe; the host only
-    RUNS the entries after the user's one-time trust review in the Codex TUI,
-    and the installer reports that fact instead of claiming live delivery.
+    The capability matrix (integrations) is the only place that decides where
+    a host's registrations live; the installer never hardcodes a second
+    opinion.
     """
-    cell = HOST_CAPABILITIES.get(host, {}).get("hooks")
+    from integrations import get_adapter
+
+    cell = get_adapter(host).capabilities().get("hooks")
     if not cell or cell.get("status") != "supported":
         raise DomainError("host_unsupported", "Host has no supported hooks channel",
                           {"host": host, "hosts": sorted(HOST_CAPABILITIES)})
@@ -578,7 +559,7 @@ def plan_install(*, operation: str, roots: Roots, bundle_root: Optional[Path] = 
 
     Native skills copies are always planned for hosts with a declared skills
     channel (R-003 rework): the Magpie library hand-over is a separate,
-    additive distribution owned by fstar.magpie and never suppresses a
+    additive distribution owned by the magpie plugin and never suppresses a
     native copy here.
     """
     if operation not in ("install", "update", "uninstall"):
@@ -987,7 +968,7 @@ def _plan_host_files(host: str, roots: Roots, operation: str, manifest: Optional
     client feature supplied only by the host's native skills directory
     (Magpie delivers skills through a single aggregated router skill and can
     never provide the per-skill commands). A Magpie library hand-over is a
-    separate additive distribution recorded by fstar.magpie; it never
+    separate additive distribution recorded by the magpie plugin; it never
     suppresses or retires a native copy.
     """
     entries = []
@@ -1219,24 +1200,6 @@ def _plan_stale_host_files(host: str, roots: Roots, operation: str, manifest: Op
             "bundle_root": str(roots.bundle_root) if roots.bundle_root else str(_package_root()),
         })
     return entries
-
-
-def _find_hook_group(document: Mapping, event: str, group: Mapping) -> Optional[dict]:
-    hooks = document.get("hooks")
-    if not isinstance(hooks, dict):
-        return None
-    groups = hooks.get(event)
-    if not isinstance(groups, list):
-        return None
-    for existing in groups:
-        if not isinstance(existing, dict):
-            continue
-        if existing.get("matcher") != group.get("matcher"):
-            continue
-        for hook in existing.get("hooks", []):
-            if isinstance(hook, Mapping) and _canonical(hook) == _canonical(group["hooks"][0]):
-                return existing
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -2070,65 +2033,10 @@ def _prune_empty_host_dir(directory: Path, roots: Roots) -> None:
         pass  # a prune failure never fails the uninstall
 
 
-def _read_settings(path: Path) -> dict:
-    if not path.exists():
-        return {}
-    try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise DomainError("host_settings_unreadable", "Cannot parse host settings JSON",
-                          {"path": str(path), "reason": str(exc)})
-    if not isinstance(document, dict):
-        raise DomainError("host_settings_unreadable", "Host settings must be a JSON object", {"path": str(path)})
-    return document
-
-
-def _append_hook(document: dict, entry: dict) -> int:
-    hooks = document.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        raise DomainError("host_settings_unreadable", "Host settings hooks must be an object",
-                          {"path": entry.get("settings_path")})
-    groups = hooks.setdefault(entry["event"], [])
-    if not isinstance(groups, list):
-        raise DomainError("host_settings_unreadable", "Host settings hook groups must be a list",
-                          {"path": entry.get("settings_path"), "event": entry["event"]})
-    group = {"matcher": entry["group"]["matcher"], "hooks": [dict(entry["hook"])]}
-    for existing in groups:
-        if not isinstance(existing, dict):
-            continue
-        if existing.get("matcher") == group["matcher"]:
-            for hook in existing.get("hooks", []):
-                if _canonical(hook) == _canonical(group["hooks"][0]):
-                    return 0
-            existing.setdefault("hooks", []).append(dict(group["hooks"][0]))
-            return 1
-    groups.append(group)
-    return 1
-
-
-def _remove_owned_hooks(document: dict, entry: dict) -> int:
-    """Remove only the exact owned entry (full-value match)."""
-    hooks = document.get("hooks")
-    if not isinstance(hooks, dict):
-        return 0
-    groups = hooks.get(entry["event"], [])
-    matches = [(group, hook) for group in groups if isinstance(group, dict)
-               and group.get("matcher") == entry["group"]["matcher"]
-               for hook in group.get("hooks", [])
-               if isinstance(hook, Mapping) and _canonical(hook) == _canonical(entry["hook"])]
-    # Duplicates make identity ambiguous: preserve all of them.
-    if len(matches) != 1:
-        return 0
-    group, hook = matches[0]
-    group["hooks"].remove(hook)
-    if not group["hooks"] and set(group) <= {"matcher", "hooks"}:
-        groups.remove(group)
-    if not groups:
-        hooks.pop(entry["event"], None)
-    if not hooks:
-        document.pop("hooks", None)
-    return 1
-
+# Settings document read/append/remove moved to integrations.base
+# (read_settings / append_hook / remove_owned_hooks); imported above under
+# their historical installer names (_read_settings / _append_hook /
+# _remove_owned_hooks).
 
 def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str, version: str) -> None:
     manifest = _load_manifest_safe(roots.user_root)[0] or {
@@ -2743,7 +2651,7 @@ def _doctor_magpie_ownership(resolved: Roots, status=None) -> List[dict]:
     distribution is unreachable. The diagnostic says exactly that; it never
     implies the workflow lost a skill and never asks for a fallback.
     """
-    from .. import magpie as magpie_module
+    from ..plugins.registry.magpie import integration as magpie_module
 
     record = magpie_module.load_record(resolved.user_root)
     handed_over = []
@@ -2784,7 +2692,7 @@ def _doctor_resource_extra_hints(resolved: Roots, diagnostics: List[dict]) -> No
     count is not available cheaply (it would need a Magpie query), so it is
     omitted rather than guessed.
     """
-    from .. import magpie as magpie_module
+    from ..plugins.registry.magpie import integration as magpie_module
 
     resource_extra = [item for item in diagnostics if item.get("code") == "RESOURCE_EXTRA"]
     if not resource_extra:
@@ -3212,8 +3120,8 @@ def _resolve_skills_routing(args, roots: Roots, *, dry_run: bool) -> dict:
     Native copies are the installer's own business and are always planned; a
     preview (dry run) never stages, hands over, or writes the record.
     """
-    from ..capability_adapters import MagpieDistributionAdapter
-    from ..magpie import default_agents_source, route_skills
+    from ..plugins.capability_adapters import MagpieDistributionAdapter
+    from ..plugins.registry.magpie.integration import default_agents_source, route_skills
 
     skills_root = bundled_resources_view() / "skills"
     # S-5: the existing Magpie hand-over IS the distribution capability's
@@ -3245,7 +3153,7 @@ def _share_instructions(args, roots: Roots, routing: Mapping) -> Optional[dict]:
     for a native-only install, or when the capability cannot be used. A
     conflict with the user's own instructions keeps their content.
     """
-    from ..magpie import share_instructions
+    from ..plugins.registry.magpie.integration import share_instructions
 
     if getattr(args, "native_only", False):
         return {"action": "skipped", "reason": "native-only install: Magpie was not consulted"}
@@ -3397,7 +3305,7 @@ def _handle_uninstall(args):
     # Uninstall does not consult or remove Magpie library skills. The public
     # rm command exists, but current library content cannot be verified via
     # a known public reader, so install/update retain stale entries too.
-    from ..magpie import load_record, _library_state
+    from ..plugins.registry.magpie.integration import load_record, _library_state
 
     record = load_record(roots.user_root)
     handed_over = sorted(name for name, entry in (record.get("skills") or {}).items()

@@ -29,13 +29,13 @@
       "source": "bin/fstar-bootstrap.py",
       "destination": "bin/fstar-bootstrap.py",
       "kind": "launcher",
-      "sha256": "bdac53d37c2ab2e4a9d6ee9f9f61e025e49b89e1be1aad6cfbc73188d990b41b"
+      "sha256": "cab648094dff154cc02aafe85d06494f67d08674658e1904222e325c60595048"
     },
     {
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "16e1d9d8ffc9a2194c2cc87a8893e8e80dd4401b110567f1556ed6dc463f7a66"
+      "sha256": "f274084fd3a76f11d97e220bb6c2c9e424e19d7b65032c501c3eef6dcec2a9a2"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -59,7 +59,7 @@
       "source": "src/fstar/agents/hooks.py",
       "destination": "src/fstar/agents/hooks.py",
       "kind": "python",
-      "sha256": "33892ef827e50b3b9babf113dc760987065648307aafc6b57ad424974f662c32"
+      "sha256": "81edeb0c72a398f4af7494d4abc771641833dde3a5529a6cce7ca4523accddef"
     },
     {
       "source": "src/fstar/agents/inject.py",
@@ -68,22 +68,10 @@
       "sha256": "1679be3927431fa4099a24ac4265f9f4254e7cab0bdf3817b1870cc0711ae6f4"
     },
     {
-      "source": "src/fstar/agents/registration.py",
-      "destination": "src/fstar/agents/registration.py",
-      "kind": "python",
-      "sha256": "99758445c21f27b845c37c7ce210dea2cd6b21c40e5278275d0586484be4edd9"
-    },
-    {
-      "source": "src/fstar/capability_adapters.py",
-      "destination": "src/fstar/capability_adapters.py",
-      "kind": "python",
-      "sha256": "81d2a13cf0451d94168d5298fac050245b3092f759b1939535552b3736d186dc"
-    },
-    {
       "source": "src/fstar/cli.py",
       "destination": "src/fstar/cli.py",
       "kind": "python",
-      "sha256": "8ca5a258e0cf5af01f7eeeb3dc720d8c56d8ef929b9de19263deeaeb6eae4cfe"
+      "sha256": "38c6db3d8b936b25640fa765c5eb4b5916d6ba9da4bbf938a675e39f5289269d"
     },
     {
       "source": "src/fstar/core/__init__.py",
@@ -179,11 +167,41 @@
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "65e40ef1ed083b9196e07010fba5606619f0935f0065700783db6b12765e3dad"
+      "sha256": "08b48a74e747482f701e3ef55864e460f98231844a7d500ee1d97d4552b7a268"
     },
     {
-      "source": "src/fstar/magpie.py",
-      "destination": "src/fstar/magpie.py",
+      "source": "src/fstar/plugins/__init__.py",
+      "destination": "src/fstar/plugins/__init__.py",
+      "kind": "python",
+      "sha256": "1ad4b857afc470863734d1428665153da6e94e94112ce12b5a32a80d3d496052"
+    },
+    {
+      "source": "src/fstar/plugins/base.py",
+      "destination": "src/fstar/plugins/base.py",
+      "kind": "python",
+      "sha256": "53f6952182b12b7313c0a6c595e3e3e13ef608dc686d2ab1c7af80a147e89f64"
+    },
+    {
+      "source": "src/fstar/plugins/capability_adapters.py",
+      "destination": "src/fstar/plugins/capability_adapters.py",
+      "kind": "python",
+      "sha256": "6f88b945bcd6d0fce947c57e863ecb912e028fc92becc0c04159e1f11599688b"
+    },
+    {
+      "source": "src/fstar/plugins/registry/__init__.py",
+      "destination": "src/fstar/plugins/registry/__init__.py",
+      "kind": "python",
+      "sha256": "9838a66ed529185935e60d890f92a3edb26e3e887d7c6de7b6395a8fa261cf8c"
+    },
+    {
+      "source": "src/fstar/plugins/registry/magpie/__init__.py",
+      "destination": "src/fstar/plugins/registry/magpie/__init__.py",
+      "kind": "python",
+      "sha256": "63b68ca341565219b94c6d822e2b3b7191e25074f4632889d6a981d3b95a97e8"
+    },
+    {
+      "source": "src/fstar/plugins/registry/magpie/integration.py",
+      "destination": "src/fstar/plugins/registry/magpie/integration.py",
       "kind": "python",
       "sha256": "7a57175ec7cd5961674051f36c4249245ffe691aec8074a2e819ea256c9b5072"
     },
@@ -198,6 +216,36 @@
       "destination": "src/fstar/skills/registry.py",
       "kind": "python",
       "sha256": "03a9d9ef8edc35dc3bfc59b9821af46dbb1eb168e601adedd95584f634942660"
+    },
+    {
+      "source": "integrations/__init__.py",
+      "destination": "integrations/__init__.py",
+      "kind": "python",
+      "sha256": "8f3aa1529acfaf62d5fbf24ec8f2a0b55de8efeeafff0dde235c62f3f84f6231"
+    },
+    {
+      "source": "integrations/base.py",
+      "destination": "integrations/base.py",
+      "kind": "python",
+      "sha256": "a1c76ce741bb6167f13e62370d126ef15fe45c2119b2fba3d3849d21dc14a726"
+    },
+    {
+      "source": "integrations/claude-code/__init__.py",
+      "destination": "integrations/claude-code/__init__.py",
+      "kind": "python",
+      "sha256": "cd6beddd6f4ef2773bb5111c5b88cdb6a6c189d86ce6cecdb4e8de9d7bcecb3f"
+    },
+    {
+      "source": "integrations/codex/__init__.py",
+      "destination": "integrations/codex/__init__.py",
+      "kind": "python",
+      "sha256": "555fbdcf007ce8d57687d2b95fc7d74b118457ef7aefd7b0ab583f02d4a382e4"
+    },
+    {
+      "source": "integrations/registration_data.py",
+      "destination": "integrations/registration_data.py",
+      "kind": "python",
+      "sha256": "c5710eae88b10323e1aff052b5411cd8d0553c442fdac09a1937deedffb54093"
     },
     {
       "source": "resources/templates/entry/project-index.md",

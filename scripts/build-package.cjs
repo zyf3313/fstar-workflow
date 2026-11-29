@@ -32,6 +32,9 @@ const RESOURCE_DIRS = [
   { dir: 'src/fstar/agents/resources/runtime', destination: 'resources/runtime' },
 ];
 const SRC_DIR = path.join(ROOT, 'src', 'fstar');
+// The host integrations package sits beside src/ (design §6); its Python
+// files ship in the package exactly like the fstar sources.
+const INTEGRATIONS_DIR = path.join(ROOT, 'integrations');
 const BIN_FILES = ['bin/fstar.cjs', 'bin/fstar-hook.cjs', 'bin/fstar-bootstrap.py'];
 
 function walk(dir, collected, base = null) {
@@ -80,6 +83,10 @@ function collectFiles() {
   }
   const python = walk(SRC_DIR, [], ROOT).filter((relative) => relative.endsWith('.py')).sort();
   for (const relative of python) {
+    files.push({ source: relative, destination: relative, kind: 'python' });
+  }
+  const integrationFiles = walk(INTEGRATIONS_DIR, [], ROOT).filter((relative) => relative.endsWith('.py')).sort();
+  for (const relative of integrationFiles) {
     files.push({ source: relative, destination: relative, kind: 'python' });
   }
   for (const entry of RESOURCE_DIRS) {
