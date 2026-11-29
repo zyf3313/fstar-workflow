@@ -29,7 +29,7 @@
     "test:package": "node --test tests/test_package.cjs"
   },
   "fstar": {
-    "cli_version": "0.12.0",
+    "cli_version": "0.14.0",
     "resource_version": "12",
     "supported_data_schemas": [
       1
