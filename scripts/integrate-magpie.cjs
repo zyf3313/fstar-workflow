@@ -124,7 +124,7 @@ function main() {
   // Delegate the named hand-over to the Python module, which owns ownership
   // records, fingerprint checks, and idempotency.
   const pythonArgs = [ '-c',
-    'import json,sys;from pathlib import Path;from fstar.magpie import integrate;' +
+    'import json,sys;from pathlib import Path;from fstar.plugins.registry.magpie.integration import integrate;' +
     'args=json.loads(sys.argv[1]);' +
     'print(json.dumps(integrate(skills_root=Path(args["skillsRoot"]),' +
     'agents_source=Path(args["agentsSource"]),binary=args["binary"],' +

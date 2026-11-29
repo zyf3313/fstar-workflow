@@ -488,7 +488,8 @@ def build_parser() -> argparse.ArgumentParser:
     # paths relative to the fstar package (design §2.6). Bootstrap's generic
     # branch imports fstar.<name>, so top-level modules stay single-segment.
     for module in ("core.project", "agents", "core.dispatch", "install.installer",
-                   "core.crossproject", "install.global_resources", "magpie"):
+                   "core.crossproject", "install.global_resources",
+                   "plugins.registry.magpie"):
         _register_optional(subparsers, module)
     return parser
 
