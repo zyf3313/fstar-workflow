@@ -35,7 +35,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "f274084fd3a76f11d97e220bb6c2c9e424e19d7b65032c501c3eef6dcec2a9a2"
+      "sha256": "b6129cc3183047c8559e80a59ce57d5886285aaf1fb358d66ca947b1f60f4706"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -137,7 +137,7 @@
       "source": "src/fstar/core/project.py",
       "destination": "src/fstar/core/project.py",
       "kind": "python",
-      "sha256": "58dbffcadb4eaafb53c3a00e4aade896576e756fe01ddff5028927f91a9c7fa3"
+      "sha256": "7b07cb5994b23016bf7131ef5b2d9094758e5df9a044703aaacb5a752e765a17"
     },
     {
       "source": "src/fstar/core/store.py",
@@ -161,13 +161,25 @@
       "source": "src/fstar/install/global_resources.py",
       "destination": "src/fstar/install/global_resources.py",
       "kind": "python",
-      "sha256": "6207b39b496c1a226b5d4bf5a5d5404717f68e95595783a8213cfa8fe4048436"
+      "sha256": "958d4c89e0b362546212f46dc02ac57ee32731b75df341507fb059910e0d2f83"
     },
     {
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "08b48a74e747482f701e3ef55864e460f98231844a7d500ee1d97d4552b7a268"
+      "sha256": "97b9d9cbc13b9cd0f2b60b1771fb568aba5efa49e6d9ba38dd0f0d0ebe35903a"
+    },
+    {
+      "source": "src/fstar/install/layout.py",
+      "destination": "src/fstar/install/layout.py",
+      "kind": "python",
+      "sha256": "19db9f3b31331f4aacc8e65267e387cdc7e48f1ae9be6a59707f4b2a2b7f2594"
+    },
+    {
+      "source": "src/fstar/install/migrate.py",
+      "destination": "src/fstar/install/migrate.py",
+      "kind": "python",
+      "sha256": "cfa5505036fc3c0b0203b9e148f9933d28d22a83d99ca8b762c358557c149d49"
     },
     {
       "source": "src/fstar/plugins/__init__.py",

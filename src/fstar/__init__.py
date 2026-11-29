@@ -4,6 +4,16 @@ from pathlib import Path as _Path
 
 __version__ = "0.1.0"
 
+# Package layout version (restructure design §4.1, P-004/A-004).
+# layout 1 = the pre-restructure flat package (top-level fstar.<module>
+# modules, skills/agents under resources/).
+# layout 2 = core/skills/agents/install/plugins subpackages + integrations/
+# beside src/.
+# Change rule: whenever the package-assets source-path set or the top-level
+# structure of src/fstar/ changes, this number MUST be bumped and a layout
+# migration added under src/fstar/install/.
+PACKAGE_LAYOUT_VERSION = 2
+
 # The host integrations package (package restructure design §6) sits beside
 # src/ at the package root, OUTSIDE the fstar package. Environments that
 # only put src/ on sys.path (PYTHONPATH=src in tests, the packaged

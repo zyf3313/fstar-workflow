@@ -672,7 +672,24 @@ def register_commands(subparsers) -> None:
     migrate_parser = subparsers.add_parser(
         "resource-migrate",
         help="migrate an approved legacy project to global resource management")
+    migrate_parser.add_argument(
+        "--dry-run", action="store_true",
+        help="with --layout: report the migration plan without writing")
     migrate_parser.add_argument("--confirmation", help="JSON file with {\"approved\": true, ...}")
+    migrate_parser.add_argument(
+        "--layout", action="store_true",
+        help="run the package layout migration (design §5.1): bring the user root's "
+             "recorded layout to the current one; no project confirmation needed")
+    migrate_parser.add_argument(
+        "--prune-stale", action="store_true",
+        help="archive stale resource version directories (current + previous kept) to "
+             "install-backups/stale-resources-<date>/; dry run unless --confirm is given")
+    migrate_parser.add_argument(
+        "--confirm", action="store_true",
+        help="confirm the stale-resources archiving (moves, never deletes)")
+    migrate_parser.add_argument(
+        "--yes", action="store_true",
+        help="skip the interactive y/n for stale-resources archiving (non-interactive use)")
     migrate_parser.add_argument("--host-root", action="append",
                                 help="HOST=PATH of the host entry to migrate to")
     migrate_parser.set_defaults(**{OPTIONAL_HANDLER_ATTR: _handle_migrate})
@@ -787,6 +804,20 @@ def _handle_inspect(args):
 def _handle_migrate(args):
     from ..core.models import DomainError
     user_root = _user_root_from(args)
+    # P-004 (design §5.1): the layout migration and the stale-resources
+    # archiving hang off this command. They are user-root operations, not
+    # project operations, so they run before the project-root resolution
+    # (which would raise outside a project) and return their own reports.
+    if getattr(args, "layout", False):
+        from .migrate import migrate_layout
+        return migrate_layout(user_root=user_root,
+                              runtime_root=_runtime_root(args, user_root),
+                              dry_run=bool(getattr(args, "dry_run", False)))
+    if getattr(args, "prune_stale", False):
+        from .layout import prune_stale_resources
+        return prune_stale_resources(user_root,
+                                     confirm=bool(getattr(args, "confirm", False)),
+                                     assume_yes=bool(getattr(args, "yes", False)))
     project_root = _project_root_from(args)
     if getattr(args, "confirmation", None):
         from ..cli import _json_file

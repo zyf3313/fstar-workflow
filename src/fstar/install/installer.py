@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .. import PACKAGE_LAYOUT_VERSION
 from ..core.config import ConfigError, load_config
 from ..agents import ROLES
 from ..skills.registry import SKILLS, validate_resources
@@ -2153,6 +2154,9 @@ def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str,
             host_files.pop(entry["destination"], None)
     manifest["host_file_entries"] = sorted(host_files.values(), key=lambda record: record["destination"])
     manifest["version"] = version
+    # P-004: every fresh install/update records the layout it installed
+    # with, so doctor and update can detect a stale layout later.
+    manifest["layout_version"] = PACKAGE_LAYOUT_VERSION
     manifest["transaction"] = {"operation_id": operation_id, "state": "committed",
                                 "at": utc_now(), "operation": plan["operation"]}
     _atomic_write_json(roots.user_root / ".install-manifest.json", manifest)
@@ -2166,6 +2170,9 @@ def _commit_manifest(roots: Roots, plan: dict, applied: dict, operation_id: str,
         "hashes": baseline,
     })
     _atomic_write_bytes(roots.user_root / "version", ("%s\n" % version).encode("utf-8"))
+    # The cheap layout probe is kept current by every install/update too.
+    _atomic_write_bytes(roots.user_root / "layout-version",
+                        ("%s\n" % PACKAGE_LAYOUT_VERSION).encode("utf-8"))
     _write_cache_manifest(roots, plan, version)
 
 
@@ -2199,6 +2206,7 @@ def _write_cache_manifest(roots: Roots, plan: dict, version: str) -> None:
         "schema": BUNDLE_SCHEMA,
         "resource_version": version,
         "files": files,
+        "layout_version": PACKAGE_LAYOUT_VERSION,
     }
     _atomic_write_json(cache_root / "manifest.json", payload)
 
@@ -2608,6 +2616,78 @@ def _doctor_host_files(resolved: Roots) -> List[dict]:
     return diagnostics
 
 
+def _doctor_layout(resolved: Roots) -> List[dict]:
+    """P-004 (design §4.3): layout consistency checks, read-only.
+
+    a) the fast probe ``<user_root>/layout-version`` against the code's
+       ``PACKAGE_LAYOUT_VERSION`` (missing probe = a pre-layout install);
+    b) the recorded layout on the install manifest;
+    c) the project ``config.yaml`` ``layout_version`` must not be higher
+       than what is installed (a newer-project-on-older-install state).
+    Each finding carries the exact repair command.
+    """
+    from . import layout as layout_module
+
+    diagnostics = []
+    installed = layout_module.detected_layout_version(resolved.user_root)
+    probe = resolved.user_root / layout_module.LAYOUT_VERSION_FILENAME
+    manifest, _problem = _load_manifest_safe(resolved.user_root)
+    if manifest is None:
+        # No install record: this user root has never seen the installer
+        # (an init-only project root), so there is no layout to check. An
+        # install stamps the markers; update migrates an old one.
+        return diagnostics
+    if installed is None:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISSING", "path": str(probe), "line": 1,
+            "message": "No package layout version recorded (pre-layout install)",
+            "details": {"target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` (migrates the layout automatically) or "
+                      "`fstar resource-migrate --layout`"})
+    elif installed < PACKAGE_LAYOUT_VERSION:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_OUTDATED", "path": str(probe), "line": 1,
+            "message": "Installed package layout %d is behind the code's layout %d"
+                       % (installed, PACKAGE_LAYOUT_VERSION),
+            "details": {"installed_layout_version": installed,
+                        "target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` (migrates the layout automatically) or "
+                      "`fstar resource-migrate --layout`"})
+    manifest_layout = None
+    try:
+        manifest_layout = int(manifest.get("layout_version"))
+    except (TypeError, ValueError):
+        pass
+    if manifest_layout is None:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISSING", "path": str(resolved.user_root / ".install-manifest.json"),
+            "line": 1,
+            "message": "Install manifest carries no layout_version",
+            "details": {"target_layout_version": PACKAGE_LAYOUT_VERSION},
+            "repair": "run `fstar update` or `fstar resource-migrate --layout`"})
+    elif manifest_layout is not None and installed is not None and manifest_layout != installed:
+        diagnostics.append({
+            "code": "LAYOUT_VERSION_MISMATCH", "path": str(resolved.user_root / ".install-manifest.json"),
+            "line": 1,
+            "message": "Install manifest layout %d disagrees with the recorded layout %d"
+                       % (manifest_layout, installed),
+            "details": {"manifest_layout_version": manifest_layout,
+                        "recorded_layout_version": installed},
+            "repair": "run `fstar resource-migrate --layout` to re-stamp both"})
+    if resolved.project_root is not None:
+        project_layout = layout_module.project_layout_version(resolved.project_root)
+        if project_layout is not None and installed is not None and project_layout > installed:
+            diagnostics.append({
+                "code": "LAYOUT_VERSION_AHEAD",
+                "path": str(resolved.project_root / ".fstar" / "config.yaml"), "line": 1,
+                "message": "Project config layout_version %d is ahead of the installed layout %d"
+                           % (project_layout, installed),
+                "details": {"project_layout_version": project_layout,
+                            "installed_layout_version": installed},
+                "repair": "run `fstar update` in the project"})
+    return diagnostics
+
+
 def _capability_report(resolved: Roots) -> dict:
     """The host capability matrix as doctor reports it.
 
@@ -2725,6 +2805,8 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
            magpie_status=None) -> dict:
     """Read-only structural health report (PI-06)."""
     resolved = roots.resolved()
+    from . import layout as layout_module
+    installed_layout_version = layout_module.detected_layout_version(resolved.user_root)
     selection = resolve_resources(project_root=resolved.project_root, user_root=resolved.user_root,
                                   bundle_root=resolved.bundle_root, strict=False)
     # Version 10 predates the learning role. A project pinned to that
@@ -2757,6 +2839,7 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                                  journal.parent.name for journal in
                                  (resolved.user_root / "install-backups").glob("mig-res-*/journal.jsonl"))]
     host_file_diagnostics = _doctor_host_files(resolved)
+    layout_diagnostics = _doctor_layout(resolved)
     magpie_diagnostics = _doctor_magpie_ownership(resolved, magpie_status)
     capability_report = _capability_report(resolved)
     resource_diagnostics = [{"code": d.code, "path": d.path, "line": d.line,
@@ -2783,7 +2866,10 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                         + pending_diagnostics
                         + migration_diagnostics
                         + host_file_diagnostics
+                        + layout_diagnostics
                         + magpie_diagnostics),
+        "layout_version": {"package": PACKAGE_LAYOUT_VERSION,
+                           "installed": installed_layout_version},
         "capabilities": capability_report,
         "entries": {"total": len(entry_index.get("entries", [])),
                     "by_host": _entries_by_host(entry_index),
@@ -2802,6 +2888,7 @@ def doctor(*, roots: Roots, host_observations: Optional[Mapping] = None,
                     and not pending_diagnostics
                     and not migration_diagnostics
                     and not host_file_diagnostics
+                    and not layout_diagnostics
                     and not [item for item in magpie_diagnostics
                              if item.get("severity") != "info"]),
         "read_only": True,
@@ -3042,6 +3129,10 @@ def register_commands(subparsers) -> None:
     update = subparsers.add_parser(
         "update", help="preview and apply resource changes for an existing install")
     update.add_argument("--dry-run", action="store_true", help="print the plan without writing")
+    update.add_argument("--prune-stale", action="store_true",
+                        help="also archive stale resource version directories (current + "
+                             "previous kept) to install-backups/stale-resources-<date>/; "
+                             "interactive confirmation, never a silent delete")
     update.add_argument("--modified", choices=list(CONFLICT_POLICIES), default="keep",
                         help="treatment for installer-owned files modified by the user")
     update.add_argument("--user-level", action="store_true",
@@ -3279,13 +3370,42 @@ def _handle_update(args):
     roots = _roots(args)
     if not args.dry_run:
         recover_pending(roots)
+    # P-004 (design §4.3): an installed layout behind the code's layout is
+    # migrated BEFORE the update plans against the old state. A dry run only
+    # reports what the layout migration would do.
+    layout_result = None
+    from . import layout as _layout
+    if _layout.layout_outdated(roots.user_root):
+        from .migrate import migrate_layout
+        if args.dry_run:
+            layout_result = migrate_layout(user_root=roots.user_root, dry_run=True)
+        else:
+            layout_result = migrate_layout(user_root=roots.user_root,
+                                           runtime_root=roots.runtime_root,
+                                           project_root=roots.project_root)
     plan = plan_install(operation="update", roots=roots, conflict_policy=args.modified,
                         explicit_roots=_explicit_roots(args),
                         named_hosts=_named_hosts(args))
     if args.dry_run:
         preview = _resolve_skills_routing(args, roots, dry_run=True)
-        return {"dry_run": True, **plan, "magpie": _routing_report(preview, None)}
+        result = {"dry_run": True, **plan, "magpie": _routing_report(preview, None)}
+        if layout_result is not None:
+            result["layout_migration"] = layout_result
+        return result
     result = {"dry_run": False, **apply_plan(plan, roots=roots), "warnings": plan["warnings"]}
+    # A fresh install/update at layout 2 keeps the probes current even when
+    # no migration ran (fresh roots start unstamped).
+    _layout.write_layout_markers(roots.user_root)
+    if layout_result is not None:
+        result["layout_migration"] = layout_result
+    stale = _layout.stale_resource_versions(roots.user_root)
+    if stale:
+        result["stale_resources_hint"] = (
+            "%d stale resource version directories detected; run "
+            "`fstar resource-migrate --prune-stale` to review and archive them "
+            "(explicit confirmation; never silently deleted)" % len(stale))
+    if stale and getattr(args, "prune_stale", False):
+        result["stale_resources"] = _layout.prune_stale_resources(roots.user_root)
     routing = _resolve_skills_routing(args, roots, dry_run=False)
     instructions = _share_instructions(args, roots, routing)
     result["magpie"] = _routing_report(routing, instructions)
