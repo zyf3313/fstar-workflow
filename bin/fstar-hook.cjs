@@ -2,7 +2,7 @@
 'use strict';
 // Internal host-text hook launcher (PI-I2). Hosts register this executable
 // when the package is explicitly installed; it forwards the host payload on
-// stdin to `fstar.runtime.__main__.main` (host-text injection output on
+// stdin to `fstar.agents.__main__.main` (bootstrap keyword "runtime") (host-text injection output on
 // stdout) using the same bootstrap and Python probe rules as bin/fstar.cjs.
 // It is NOT an additional manual flow entry and adds no CLI surface.
 

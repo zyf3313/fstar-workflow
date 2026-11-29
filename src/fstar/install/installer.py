@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import time
 import uuid
 from contextvars import ContextVar
@@ -35,11 +36,12 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .config import ConfigError, load_config
-from .content import ROLES, SKILLS, validate_resources
-from .models import DomainError
-from .runtime import registration
-from .store import find_project_root, checkout_project_root
+from ..core.config import ConfigError, load_config
+from ..agents import ROLES
+from ..skills.registry import SKILLS, validate_resources
+from ..core.models import DomainError
+from ..agents import registration
+from ..core.store import find_project_root, checkout_project_root
 
 MANIFEST_SCHEMA = "fstar.install.v1"
 ENTRY_INDEX_SCHEMA = "fstar.entries.v1"
@@ -175,7 +177,9 @@ def roots_from_args(args, *, bundle_root: Optional[Path] = None) -> Roots:
 
 
 def _package_root() -> Path:
-    return Path(__file__).resolve().parents[2]
+    # The npm package root: src/fstar/install/installer.py -> three parents
+    # up (install/ -> fstar/ -> src/ -> package root).
+    return Path(__file__).resolve().parents[3]
 
 
 def default_host_root(user_root: Optional[Path] = None) -> Path:
@@ -284,7 +288,7 @@ def resolve_resources(*, project_root: Optional[Path] = None, user_root: Path,
         else:
             problems.extend(_verify_cache(cache_root, baseline))
     elif version == bundled_version:
-        root = (bundle_root or _package_root()) / "resources"
+        root = bundled_resources_view(bundle_root)
         for problem in _verify_bundle_problems(bundle, bundle_root):
             problems.append(problem)
     else:
@@ -294,7 +298,7 @@ def resolve_resources(*, project_root: Optional[Path] = None, user_root: Path,
         if strict:
             raise error
         problems.append({"code": error.code, "message": error.message, "details": error.details})
-        root = (bundle_root or _package_root()) / "resources"
+        root = bundled_resources_view(bundle_root)
     selected_manifest = _load_cache_manifest(cache_root) if root == cache_root else bundle
     selection = ResourceSelection(version=version, root=root, source=source,
                                   manifest_digest=_manifest_digest(selected_manifest or bundle))
@@ -312,6 +316,43 @@ def _with_problems(selection: ResourceSelection, problems: List[dict]) -> Resour
                              problems=tuple(problems))
 
 
+_BUNDLED_VIEW: Optional[Path] = None
+
+
+def bundled_resources_view(bundle_root: Optional[Path] = None) -> Path:
+    """A bundle-shaped read-only view of the packaged resources.
+
+    After the package restructure (design §2.4/2.7) the bundled resources
+    live in several source roots (resources/ for templates+references,
+    src/fstar/skills/resources, src/fstar/agents/resources incl. runtime/),
+    while consumers read one cache-shaped tree with skills/, agents/,
+    runtime/, templates/, references/. This assembles that tree once per
+    process into a private temp directory (real copies, so link validation
+    and symlink rejection see ordinary files). Never used as an install
+    source: staging goes through package-assets source paths.
+    """
+    global _BUNDLED_VIEW
+    if _BUNDLED_VIEW is not None and _BUNDLED_VIEW.is_dir():
+        return _BUNDLED_VIEW
+    root = bundle_root or _package_root()
+    view = Path(tempfile.mkdtemp(prefix="fstar-bundled-resources-"))
+    manifest = load_bundle_manifest(root)
+    for record in manifest.get("files", []):
+        if record.get("kind") != "resource":
+            continue
+        destination = record.get("destination", "")
+        if not destination.startswith("resources/"):
+            continue
+        relative = destination[len("resources/"):]
+        target = view / relative
+        if ".." in PurePosixPath(relative).parts:
+            raise DomainError("unsafe_path", "Bundled resource destination is unsafe", {"path": destination})
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(root / record["source"]), str(target))
+    _BUNDLED_VIEW = view
+    return view
+
+
 def resources_root(*, project_root: Optional[Path] = None, user_root: Optional[Path],
                    requested_version: Optional[str] = None,
                    bundle_root: Optional[Path] = None) -> Path:
@@ -324,7 +365,7 @@ def resources_root(*, project_root: Optional[Path] = None, user_root: Optional[P
     bundled content while claiming the pinned version. Never creates a cache.
     """
     if user_root is None:
-        return (bundle_root or _package_root()) / "resources"
+        return bundled_resources_view(bundle_root)
     return resolve_resources(project_root=project_root, user_root=user_root,
                              requested_version=requested_version,
                              bundle_root=bundle_root).root
@@ -565,11 +606,17 @@ def plan_install(*, operation: str, roots: Roots, bundle_root: Optional[Path] = 
     for record in bundle.get("files", []):
         source = record.get("source", "")
         _safe_relative(source, "package file")
-        if not source.startswith("resources/"):
+        if record.get("kind") != "resource" or not str(record.get("destination", "")).startswith("resources/"):
             # Launchers and Python modules stay inside the npm package; the
-            # installer never copies program files into the user root.
+            # installer never copies program files into the user root. After
+            # the restructure a resource is identified by its kind and
+            # destination (the source path moved into src/fstar/...).
             continue
-        relative = source[len("resources/"):]
+        # The plan/manifest record keeps the historical resources/...
+        # spelling derived from the manifest destination; the physical file
+        # is resolved later via _bundle_source_file (design §2.7).
+        relative = record["destination"][len("resources/"):]
+        source = "resources/" + relative
         _safe_relative(relative, "resource file")
         destination = cache_root / relative
         current_hash = None
@@ -944,7 +991,9 @@ def _plan_host_files(host: str, roots: Roots, operation: str, manifest: Optional
     suppresses or retires a native copy.
     """
     entries = []
-    bundle_hashes = {record.get("source"): record.get("sha256") for record in bundle.get("files", [])}
+    # Host adaptations key on the plan's resources/... spelling, which after
+    # the restructure is the manifest destination (design §2.7).
+    bundle_hashes = {record.get("destination"): record.get("sha256") for record in bundle.get("files", [])}
     owned = {record.get("destination"): record for record in (manifest or {}).get("host_file_entries", [])
              if record.get("ownership") == "owned"}
     # Historical reuse records: an update may refresh one only when the whole
@@ -1723,9 +1772,29 @@ def _reject_symlink_ancestors(path: Path, root: Path) -> None:
                           {"path": str(path), "resolved": str(resolved), "root": str(root)})
 
 
+def _bundle_source_file(source: str, bundle_root: Path) -> Path:
+    """Translate a plan ``resources/...`` source to its repository path.
+
+    Plan and manifest records keep the historical ``resources/...`` source
+    spelling (the recorded install baseline contract); after the package
+    restructure the physical files live at their new repository roots
+    recorded in package-assets.json (design §2.7). This resolves a
+    ``resources/<relative>`` plan source to the physical file via the
+    bundle manifest's destination mapping.
+    """
+    if not source.startswith("resources/"):
+        return bundle_root / source
+    manifest = load_bundle_manifest(bundle_root)
+    for record in manifest.get("files", []):
+        if record.get("destination") == source and record.get("kind") == "resource":
+            return bundle_root / record["source"]
+    raise DomainError("bundle_manifest_unavailable", "No bundled resource for plan source",
+                      {"source": source})
+
+
 def _source_bytes(entry: dict) -> bytes:
     bundle_root = Path(entry["bundle_root"]).resolve() if "bundle_root" in entry else _package_root()
-    target = (bundle_root / entry["source"]).resolve()
+    target = _bundle_source_file(entry["source"], bundle_root).resolve()
     if not _within(target, bundle_root) or not target.is_file():
         raise DomainError("unsafe_path", "Planned source is outside the bundle", {"path": str(target)})
     return target.read_bytes()
@@ -2453,7 +2522,7 @@ def _data_root(target_root: Path) -> Path:
     for project-shared/project-local, and the pointer target for
     user-directory. A user root keeps its own ``.fstar`` subdirectory.
     """
-    from .store import POINTER_FILE, _read_pointer, _safe_pointer_data_root
+    from ..core.store import POINTER_FILE, _read_pointer, _safe_pointer_data_root
     pointer = target_root / POINTER_FILE
     if pointer.is_file() and not pointer.is_symlink():
         record = _read_pointer(pointer)
@@ -2516,7 +2585,7 @@ def migrate(*, target_root: Path, from_schema: Optional[int] = None, to_schema: 
     if dry_run:
         return {"operation": "migrate", "from_schema": from_schema, "to_schema": to_schema,
                 "result": "dry-run", "operation_id": operation, "backup_root": str(backup_root)}
-    from .store import ensure_writable_layout
+    from ..core.store import ensure_writable_layout
     ensure_writable_layout(target_root)
     data_root = _data_root(target_root)
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -2561,7 +2630,7 @@ def rollback_migration(*, target_root: Path, transaction_id: str, restore=None) 
     if not backup_root.exists():
         raise DomainError("migration_unknown_transaction", "No backup directory for this transaction id",
                           {"transaction_id": transaction_id})
-    from .store import ensure_writable_layout
+    from ..core.store import ensure_writable_layout
     ensure_writable_layout(target_root)
     if restore is not None:
         restored = restore(backup_root)
@@ -2674,7 +2743,7 @@ def _doctor_magpie_ownership(resolved: Roots, status=None) -> List[dict]:
     distribution is unreachable. The diagnostic says exactly that; it never
     implies the workflow lost a skill and never asks for a fallback.
     """
-    from . import magpie as magpie_module
+    from .. import magpie as magpie_module
 
     record = magpie_module.load_record(resolved.user_root)
     handed_over = []
@@ -2715,7 +2784,7 @@ def _doctor_resource_extra_hints(resolved: Roots, diagnostics: List[dict]) -> No
     count is not available cheaply (it would need a Magpie query), so it is
     omitted rather than guessed.
     """
-    from . import magpie as magpie_module
+    from .. import magpie as magpie_module
 
     resource_extra = [item for item in diagnostics if item.get("code") == "RESOURCE_EXTRA"]
     if not resource_extra:
@@ -2906,7 +2975,7 @@ def _schema_report(roots: Roots) -> dict:
     if roots.project_root:
         # The marker lives in the resolved data root, which is <repo>/.fstar for
         # project-shared/project-local and the pointer target for user-directory.
-        from .store import TaskStore
+        from ..core.store import TaskStore
         try:
             store = TaskStore(roots.project_root, user_home=roots.user_root, runtime_root=roots.runtime_root)
             data_root, storage_mode = store.fstar_root, store.storage_mode
@@ -2924,10 +2993,10 @@ def _schema_report(roots: Roots) -> dict:
     # command ran inside a linked worktree, so every non-worktree doctor
     # output stays byte-identical. Also covers the uninitialized case, where
     # no storage block exists yet but the init guidance must still surface.
-    from .project import doctor_worktree_report
+    from ..core.project import doctor_worktree_report
     worktree_report = doctor_worktree_report(roots.invoke_root, roots.project_root)
     if worktree_report is not None:
-        from .store import is_explicit_separate_worktree
+        from ..core.store import is_explicit_separate_worktree
         worktree_root = worktree_report.get("worktree_root")
         if worktree_root and is_explicit_separate_worktree(Path(worktree_root)):
             worktree_report["explicit_separate"] = True
@@ -2946,7 +3015,7 @@ def _storage_checks(roots: Roots, storage_mode, data_root: Path) -> list:
     """
     checks = []
     if storage_mode == "user-directory":
-        from .store import _read_registry, _registry_path
+        from ..core.store import _read_registry, _registry_path
         try:
             record = _read_registry(_registry_path(roots.user_root))
         except DomainError as exc:
@@ -2970,7 +3039,7 @@ def _storage_checks(roots: Roots, storage_mode, data_root: Path) -> list:
                        "detail": "Registered project id and data-root folder agree"
                                  if consistent else
                                  "Data-root folder does not match the registered project id"})
-        from .store import _linked_worktree_main_root, _shared_worktree_layout
+        from ..core.store import _linked_worktree_main_root, _shared_worktree_layout
         bound_matches = candidate.get("path") == str(roots.project_root)
         if not bound_matches and roots.project_root is not None:
             try:
@@ -3037,8 +3106,8 @@ def version_report(*, roots: Roots) -> dict:
 
 
 def register_commands(subparsers) -> None:
-    from .cli import OPTIONAL_HANDLER_ATTR
-    from .store import STORAGE_MODES
+    from ..cli import OPTIONAL_HANDLER_ATTR
+    from ..core.store import STORAGE_MODES
 
     install = subparsers.add_parser(
         "install", help="install packaged resources and verified host entries")
@@ -3143,10 +3212,10 @@ def _resolve_skills_routing(args, roots: Roots, *, dry_run: bool) -> dict:
     Native copies are the installer's own business and are always planned; a
     preview (dry run) never stages, hands over, or writes the record.
     """
-    from .capability_adapters import MagpieDistributionAdapter
-    from .magpie import default_agents_source, route_skills
+    from ..capability_adapters import MagpieDistributionAdapter
+    from ..magpie import default_agents_source, route_skills
 
-    skills_root = _package_root() / "resources" / "skills"
+    skills_root = bundled_resources_view() / "skills"
     # S-5: the existing Magpie hand-over IS the distribution capability's
     # implementation, reached through the shared adapter interface. The
     # adapter's probe is the same read-only ``--version`` check route_skills
@@ -3176,7 +3245,7 @@ def _share_instructions(args, roots: Roots, routing: Mapping) -> Optional[dict]:
     for a native-only install, or when the capability cannot be used. A
     conflict with the user's own instructions keeps their content.
     """
-    from .magpie import share_instructions
+    from ..magpie import share_instructions
 
     if getattr(args, "native_only", False):
         return {"action": "skipped", "reason": "native-only install: Magpie was not consulted"}
@@ -3242,7 +3311,7 @@ def _initialize_storage_for_install(args, storage: str) -> None:
     silently move data); the existing mode is reported instead. A dry run
     initializes nothing.
     """
-    from .project import initialize_project
+    from ..core.project import initialize_project
 
     project = getattr(args, "project", None)
     root = Path(project).expanduser().resolve() if project else Path.cwd()
@@ -3263,13 +3332,13 @@ def _initialize_storage_for_install(args, storage: str) -> None:
 
 def _resolved_storage_mode(root: Path):
     """Storage mode of an initialized project, or None when uninitialized."""
-    from .store import _resolve_project_layout
+    from ..core.store import _resolve_project_layout
     try:
         _data_root, mode, _project_id, _moved = _resolve_project_layout(root, _tolerate_mismatch=True)
     except DomainError:
         return None
     marker = (root / ".fstar" / ".schema-version")
-    from .store import POINTER_FILE
+    from ..core.store import POINTER_FILE
     if mode == "user-directory" or (root / POINTER_FILE).is_file() or marker.is_file():
         return mode
     return None
@@ -3328,7 +3397,7 @@ def _handle_uninstall(args):
     # Uninstall does not consult or remove Magpie library skills. The public
     # rm command exists, but current library content cannot be verified via
     # a known public reader, so install/update retain stale entries too.
-    from .magpie import load_record, _library_state
+    from ..magpie import load_record, _library_state
 
     record = load_record(roots.user_root)
     handed_over = sorted(name for name, entry in (record.get("skills") or {}).items()

@@ -15,6 +15,7 @@
     "bin/fstar-hook.cjs",
     "bin/fstar-bootstrap.py",
     "src/fstar/**/*.py",
+    "src/fstar/**/*.md",
     "resources/**/*.md",
     "resources/**/*.yaml",
     "resources/**/*.json",
@@ -28,7 +29,7 @@
   },
   "fstar": {
     "cli_version": "0.12.0",
-    "resource_version": "11",
+    "resource_version": "12",
     "supported_data_schemas": [
       1
     ],

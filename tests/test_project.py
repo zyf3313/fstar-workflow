@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fstar.project import (DocumentReference, InitError, ProjectContext, TopicReference,
+from fstar.core.project import (DocumentReference, InitError, ProjectContext, TopicReference,
                            initialize_project, initialize_user, initialize_workflow_project)
 
 
@@ -223,7 +223,7 @@ class ProjectTests(unittest.TestCase):
                 if calls["count"] == 3:
                     raise OSError("injected")
                 return original(path, flags, mode)
-            with mock.patch("fstar.project.os.open", side_effect=failing):
+            with mock.patch("fstar.core.project.os.open", side_effect=failing):
                 with self.assertRaises(InitError) as failure:
                     initialize_project(project, project / "user")
             self.assertEqual(2, len(failure.exception.created))

@@ -21,10 +21,10 @@ import unittest
 import uuid
 from pathlib import Path
 
-from fstar.models import DomainError
-from fstar.project import initialize_project
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.models import DomainError
+from fstar.core.project import initialize_project
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 def _git(repo: Path, *args) -> str:

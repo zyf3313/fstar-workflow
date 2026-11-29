@@ -18,11 +18,11 @@ import json
 import re
 from pathlib import Path
 from typing import List, Optional
-from ..config import ConfigError, load_config
-from ..evidence import EvidenceService, file_digest
-from ..models import DomainError
-from ..store import TaskStore, checkout_project_root
-from ..store import _resolve_project_layout
+from ..core.config import ConfigError, load_config
+from ..core.evidence import EvidenceService, file_digest
+from ..core.models import DomainError
+from ..core.store import TaskStore, checkout_project_root
+from ..core.store import _resolve_project_layout
 
 # Conservative defaults; the context_injection.* config keys are not yet
 # registered in config.py's DEFAULT_CONFIG (child design §9.3). Missing keys
@@ -33,7 +33,7 @@ DEFAULT_BUDGETS = {
     "max_total_bytes": 2097152,
 }
 
-from ..content import ROLES
+from . import ROLES
 
 HOOK_MARKER = "<!-- fstar-hook-injected -->"
 
@@ -55,7 +55,7 @@ def resource_root(project_root: Optional[Path] = None,
     or missing pin raises instead of silently injecting bundled content while
     claiming the pinned version. Pure read; never creates a cache.
     """
-    from ..installer import resources_root as _resources_root
+    from ..install.installer import resources_root as _resources_root
 
     return _resources_root(project_root=project_root, user_root=user_root)
 

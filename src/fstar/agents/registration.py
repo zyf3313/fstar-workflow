@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, Tuple
 
-from ..models import DomainError
+from ..core.models import DomainError
 
 HOOK_SEMANTICS = ("session-context", "worker-context", "worker-result", "doc-change", "prompt-context")
 
@@ -31,9 +31,10 @@ HOOK_SEMANTICS = ("session-context", "worker-context", "worker-result", "doc-cha
 # that does not exist on disk.
 def _launcher_command(semantic: str) -> Tuple[str, bool]:
     launcher = Path(__file__).resolve().parents[3] / "bin" / "fstar-hook.cjs"
+    # agents/registration.py -> fstar/ -> src/ -> package root: parents[3].
     if launcher.is_file():
         return "%s %s" % (installer_shell_quote(str(launcher)), semantic), True
-    return "python3 -m fstar.runtime %s" % semantic, False
+    return "python3 -m fstar.agents %s" % semantic, False
 
 
 def installer_shell_quote(value: str) -> str:

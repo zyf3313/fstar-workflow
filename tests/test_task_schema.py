@@ -18,10 +18,10 @@ import json
 import unittest
 from pathlib import Path
 
-from fstar.models import (DomainError, TASK_FIELDS, new_task,
+from fstar.core.models import (DomainError, TASK_FIELDS, new_task,
                           validate_task, validate_optional_fields)
-from fstar.store import TaskStore, atomic_write_json
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.store import TaskStore, atomic_write_json
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:

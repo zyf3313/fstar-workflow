@@ -656,7 +656,7 @@ def inspection_pin(project_root: Path, user_root: Path) -> Optional[str]:
 def register_commands(subparsers) -> None:
     import argparse
 
-    from .cli import OPTIONAL_HANDLER_ATTR
+    from ..cli import OPTIONAL_HANDLER_ATTR
 
     inspect = subparsers.add_parser(
         "resource-inspect",
@@ -699,7 +699,7 @@ def _runtime_root(args, user_root: Path) -> Path:
 
 def _project_identity(project_root: Path, user_root: Path) -> str:
     """Stable project identity, not just the working directory."""
-    from .store import POINTER_FILE, _read_pointer
+    from ..core.store import POINTER_FILE, _read_pointer
     pointer = project_root / POINTER_FILE
     if pointer.is_file() and not pointer.is_symlink():
         try:
@@ -709,7 +709,7 @@ def _project_identity(project_root: Path, user_root: Path) -> str:
     config = project_root / ".fstar" / "config.yaml"
     if config.is_file():
         try:
-            from .config import parse_config
+            from ..core.config import parse_config
             values = parse_config(config.read_text(encoding="utf-8"), config)
             project = values.get("project")
             if isinstance(project, dict) and isinstance(project.get("id"), str):
@@ -722,10 +722,10 @@ def _project_identity(project_root: Path, user_root: Path) -> str:
 def _project_root_from(args) -> Path:
     explicit = getattr(args, "project", None)
     root = Path(explicit).expanduser() if explicit else Path.cwd()
-    from .store import find_project_root
+    from ..core.store import find_project_root
     found = find_project_root(root)
     if found is None:
-        from .models import DomainError
+        from ..core.models import DomainError
         raise DomainError("project_not_initialized",
                           "No initialized fstar project found; pass --project PATH")
     return found
@@ -745,7 +745,7 @@ def _host_roots_from(args, user_root: Path) -> Dict[str, Path]:
     correctly, and what keeps every test on isolated roots.
     """
     from .installer import SUPPORTED_HOSTS, default_host_root
-    from .models import DomainError
+    from ..core.models import DomainError
 
     roots: Dict[str, Path] = {}
     for pair in getattr(args, "host_root", None) or []:
@@ -762,7 +762,7 @@ def _host_roots_from(args, user_root: Path) -> Dict[str, Path]:
 
 
 def _handle_inspect(args):
-    from .models import DomainError
+    from ..core.models import DomainError
     user_root = _user_root_from(args)
     project_root = _project_root_from(args)
     report = inspect_project(project_root=project_root, user_root=user_root,
@@ -785,11 +785,11 @@ def _handle_inspect(args):
 
 
 def _handle_migrate(args):
-    from .models import DomainError
+    from ..core.models import DomainError
     user_root = _user_root_from(args)
     project_root = _project_root_from(args)
     if getattr(args, "confirmation", None):
-        from .cli import _json_file
+        from ..cli import _json_file
         confirmation = _json_file(args.confirmation, "confirmation")
     else:
         raise DomainError("confirmation_required",

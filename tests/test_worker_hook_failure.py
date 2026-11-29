@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fstar.models import DomainError
-from fstar.runtime import __main__ as runtime
+from fstar.core.models import DomainError
+from fstar.agents import __main__ as runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 

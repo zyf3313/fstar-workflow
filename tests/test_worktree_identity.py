@@ -9,14 +9,14 @@ import time
 import unittest
 from pathlib import Path
 
-from fstar import knowledge, learn_bridge
+from fstar.core import knowledge, learn_bridge
 from fstar.cli import build_parser
-from fstar.installer import Roots, _schema_report, roots_from_args
-from fstar.models import DomainError
-from fstar.project import (InitError, doctor_worktree_report, initialize_project,
+from fstar.install.installer import Roots, _schema_report, roots_from_args
+from fstar.core.models import DomainError
+from fstar.core.project import (InitError, doctor_worktree_report, initialize_project,
                            initialize_workflow_project)
-from fstar.store import POINTER_FILE, TaskStore, find_project_root
-from fstar.tasks import TaskService
+from fstar.core.store import POINTER_FILE, TaskStore, find_project_root
+from fstar.core.tasks import TaskService
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,7 +127,7 @@ class WorktreeIdentityTests(unittest.TestCase):
         self.assertIsNone(main_store.current("session-two"))
 
     def test_tracked_worktree_uses_checkout_specs(self):
-        from fstar.runtime import inject
+        from fstar.agents import inject
         main, worktree = self.tracked_fixture()
         spec = worktree / ".fstar/specs/core.md"
         spec.write_text("branch spec\n")
@@ -153,7 +153,7 @@ class WorktreeIdentityTests(unittest.TestCase):
         self.assertFalse((main / ".fstar/tasks/independent").exists())
 
     def test_local_and_user_directory_cli_share_worktree_lifecycle(self):
-        from fstar.runtime import hooks
+        from fstar.agents import hooks
         for mode in ("project-local", "user-directory"):
             with self.subTest(mode=mode):
                 main, worktree = self.fixture(mode)
@@ -177,7 +177,7 @@ class WorktreeIdentityTests(unittest.TestCase):
                     with work_store.lock_path.open("a+") as competing:
                         with self.assertRaises(BlockingIOError):
                             fcntl.flock(competing.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                with patch("fstar.runtime.inject.resource_root", return_value=ROOT / "resources"):
+                with patch("fstar.agents.inject.resource_root", return_value=ROOT / "resources"):
                     context = hooks.session_context({}, start=worktree, user_root=self.user,
                                                     runtime_root=self.runtime, as_json=True)
                 self.assertEqual("shared_data", context["knowledge_source"]["kind"])
@@ -252,9 +252,9 @@ class WorktreeIdentityTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_split_identity_blocks_direct_write_entry_points(self):
-        from fstar.crossproject import cross_project_locks
-        from fstar.installer import migrate, rollback_migration
-        from fstar.store import rebind_registered
+        from fstar.core.crossproject import cross_project_locks
+        from fstar.install.installer import migrate, rollback_migration
+        from fstar.core.store import rebind_registered
         main = self.base / "split-main"
         worktree = self.base / "split-wt"
         main.mkdir()
@@ -308,7 +308,7 @@ class WorktreeIdentityTests(unittest.TestCase):
         for failure in (FileNotFoundError("git missing"),
                         subprocess.CalledProcessError(2, ["git", "ls-files"])):
             with self.subTest(failure=type(failure).__name__):
-                with patch("fstar.store.subprocess.run", side_effect=failure):
+                with patch("fstar.core.store.subprocess.run", side_effect=failure):
                     with self.assertRaises(DomainError) as caught:
                         self.store(worktree)
                 self.assertEqual("worktree_layout_unverifiable", caught.exception.code)
@@ -319,7 +319,7 @@ class WorktreeIdentityTests(unittest.TestCase):
             if "diff" in args[0]:
                 return subprocess.CompletedProcess(args[0], 128, stderr=b"fatal error")
             return real_run(*args, **kwargs)
-        with patch("fstar.store.subprocess.run", side_effect=failed_diff):
+        with patch("fstar.core.store.subprocess.run", side_effect=failed_diff):
             with self.assertRaises(DomainError) as caught:
                 self.store(worktree)
         self.assertEqual("worktree_layout_unverifiable", caught.exception.code)
@@ -359,7 +359,7 @@ class WorktreeIdentityTests(unittest.TestCase):
         self.assertEqual("worktree_layout_unverifiable", caught.exception.code)
         self.assertFalse((worktree / POINTER_FILE).exists())
         self.assertEqual(before, self.snapshot())
-        from fstar.store import rebind_registered
+        from fstar.core.store import rebind_registered
         for mode in ("project-local", "project-shared", "user-directory"):
             _, clean_worktree = self.fixture(mode)
             for operation in (lambda: source_store.rebind(clean_worktree, confirmation={}),
@@ -382,7 +382,7 @@ class WorktreeIdentityTests(unittest.TestCase):
                                                  actor={"role": "user", "id": "test"})
 
     def test_rebind_refuses_existing_foreign_or_nonfile_pointer(self):
-        from fstar.store import rebind_registered
+        from fstar.core.store import rebind_registered
         for kind in ("foreign", "directory"):
             with self.subTest(kind=kind):
                 source = self.base / (kind + "-source")
@@ -403,7 +403,7 @@ class WorktreeIdentityTests(unittest.TestCase):
                     self.assertEqual(before, self.snapshot())
 
     def test_rebind_registered_same_identity_worktree_remains_writable(self):
-        from fstar.store import rebind_registered
+        from fstar.core.store import rebind_registered
         main, worktree = self.fixture("user-directory")
         source = self.store(main)
         result = rebind_registered(user_home=self.user, source_path=main, target_path=worktree)
@@ -413,7 +413,7 @@ class WorktreeIdentityTests(unittest.TestCase):
                                                  actor={"role": "user", "id": "test"})
 
     def test_rebind_rolls_back_failed_registry_write_for_both_entries(self):
-        from fstar.store import atomic_write_json, rebind_registered
+        from fstar.core.store import atomic_write_json, rebind_registered
         main, worktree = self.fixture("user-directory")
         source = self.store(main)
         with source.transaction():
@@ -432,13 +432,13 @@ class WorktreeIdentityTests(unittest.TestCase):
                                 raise OSError("injected write failure")
                             atomic_write_json(path, payload)
                         before = self.snapshot()
-                        with patch("fstar.store.atomic_write_json", side_effect=failing_write):
+                        with patch("fstar.core.store.atomic_write_json", side_effect=failing_write):
                             with self.assertRaisesRegex(OSError, "injected write failure"):
                                 operation()
                         self.assertEqual(before, self.snapshot())
 
     def test_rebind_rolls_back_source_pointer_when_target_write_fails(self):
-        from fstar.store import atomic_write_json
+        from fstar.core.store import atomic_write_json
         source_root = self.base / "ordinary-source"
         source_root.mkdir()
         initialize_project(source_root, self.user, storage="user-directory")
@@ -452,13 +452,13 @@ class WorktreeIdentityTests(unittest.TestCase):
                 raise OSError("injected target failure")
             atomic_write_json(path, payload)
         before = self.snapshot()
-        with patch("fstar.store.atomic_write_json", side_effect=failing_write):
+        with patch("fstar.core.store.atomic_write_json", side_effect=failing_write):
             with self.assertRaisesRegex(OSError, "injected target failure"):
                 source.rebind(target, confirmation={})
         self.assertEqual(before, self.snapshot())
 
     def test_rebind_reports_failed_recovery_and_preserves_external_edit(self):
-        from fstar.store import atomic_write_json, rebind_registered
+        from fstar.core.store import atomic_write_json, rebind_registered
         main, worktree = self.fixture("user-directory")
         source = self.store(main)
         with source.transaction():
@@ -472,7 +472,7 @@ class WorktreeIdentityTests(unittest.TestCase):
             atomic_write_json(path, payload)
         for operation in (lambda: source.rebind(worktree, confirmation={}),
                           lambda: rebind_registered(user_home=self.user, source_path=main, target_path=worktree)):
-            with patch("fstar.store.atomic_write_json", side_effect=interfering_write):
+            with patch("fstar.core.store.atomic_write_json", side_effect=interfering_write):
                 with self.assertRaises(DomainError) as caught:
                     operation()
             self.assertEqual("rebind_recovery_failed", caught.exception.code)
@@ -632,7 +632,7 @@ class WorktreeIdentityTests(unittest.TestCase):
                 changed.append(True)
                 initialize_project(worktree, self.user, storage="project-shared", force_separate=True)
             return result
-        with patch("fstar.store.fcntl.flock", side_effect=transition):
+        with patch("fstar.core.store.fcntl.flock", side_effect=transition):
             with self.assertRaises(DomainError) as caught:
                 with stale.transaction():
                     self.fail("stale store acquired an unchecked transaction")
@@ -642,7 +642,7 @@ class WorktreeIdentityTests(unittest.TestCase):
         self.assertFalse((worktree / ".fstar/tasks").exists())
 
     def test_copied_separation_marker_does_not_authorize_other_worktree(self):
-        from fstar.store import _separate_marker_path
+        from fstar.core.store import _separate_marker_path
         main, worktree = self.fixture("project-shared")
         initialize_project(worktree, self.user, storage="project-shared", force_separate=True)
         other = self.base / "other-worktree"
@@ -991,8 +991,8 @@ class IdentityTransitionLockTests(unittest.TestCase):
         self.addCleanup(stream.close)
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         before = self.snapshot(worktree, main)
-        from fstar.models import DomainError
-        from fstar import project as project_module
+        from fstar.core.models import DomainError
+        from fstar.core import project as project_module
         with patch.object(project_module, "_INIT_LOCK_TIMEOUT", 0.2):
             with self.assertRaises(DomainError) as caught:
                 initialize_project(worktree, self.user, storage="project-shared",
@@ -1012,13 +1012,13 @@ class IdentityTransitionLockTests(unittest.TestCase):
         task = TaskService(self.store(main)).create(
             name="existing", title="Existing", description="",
             actor={"role": "user", "id": "test"})["task"]
-        from fstar.store import record_explicit_separate_worktree
+        from fstar.core.store import record_explicit_separate_worktree
         def failing_marker(root):
             if root == worktree:
                 raise OSError("injected marker failure")
             return record_explicit_separate_worktree(root)
-        from fstar.models import DomainError
-        with patch("fstar.store.record_explicit_separate_worktree", side_effect=failing_marker):
+        from fstar.core.models import DomainError
+        with patch("fstar.core.store.record_explicit_separate_worktree", side_effect=failing_marker):
             with self.assertRaises(OSError):
                 initialize_project(worktree, self.user, storage="project-shared",
                                    force_separate=True, runtime_root=self.runtime)
@@ -1048,8 +1048,8 @@ class IdentityTransitionLockTests(unittest.TestCase):
         stream = shared.lock_path.open("a+")
         self.addCleanup(stream.close)
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        from fstar.models import DomainError
-        from fstar import project as project_module
+        from fstar.core.models import DomainError
+        from fstar.core import project as project_module
         with patch.object(project_module, "_INIT_LOCK_TIMEOUT", 0.2):
             with self.assertRaises(DomainError) as caught:
                 initialize_workflow_project(worktree, self.user, task_ref="session-only",
@@ -1065,7 +1065,7 @@ class IdentityTransitionLockTests(unittest.TestCase):
     def test_user_directory_conversion_takes_registry_lock_after_project_lock(self):
         import fcntl
         main, worktree = self.fixture("user-directory")
-        from fstar.store import _registry_path
+        from fstar.core.store import _registry_path
         registry = _registry_path(self.user)
         registry.parent.mkdir(parents=True, exist_ok=True)
         # The OLD identity lock: the user-directory runtime slot a shared

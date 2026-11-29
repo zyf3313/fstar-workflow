@@ -10,11 +10,11 @@ import multiprocessing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fstar.evidence import EvidenceService, file_digest
-from fstar.extensions import grants
-from fstar.models import DomainError, TASK_FIELDS, new_task, validate_task
-from fstar.store import TaskStore, atomic_write_json
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.evidence import EvidenceService, file_digest
+from fstar.core.extensions import grants
+from fstar.core.models import DomainError, TASK_FIELDS, new_task, validate_task
+from fstar.core.store import TaskStore, atomic_write_json
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 def _lock_worker(project, runtime, marker, hold):
@@ -716,7 +716,7 @@ class EvidenceArchiveTests(CoreCase):
         target = self.store.archive_root / "2026-10" / "root"
         with self.store.transaction():
             task = self.store.read("root")
-            from fstar.tasks import make_event
+            from fstar.core.tasks import make_event
             task["events"].append(make_event("archive_operation", confirmation, {"operation_id": "interrupted", "target": ".fstar/archive/2026-10/root", "archived_at": self.clock()}, self.clock()))
             self.store.write(task_dir, task)
             target.parent.mkdir(parents=True)

@@ -8,10 +8,10 @@ from unittest import mock
 
 from fstar.cli import main
 
-from fstar.dispatch import DispatchService, build_payload, build_result, build_worker_prompt, prepare_read_context
-from fstar.models import DomainError
-from fstar.store import TaskStore
-from fstar.tasks import TaskService
+from fstar.core.dispatch import DispatchService, build_payload, build_result, build_worker_prompt, prepare_read_context
+from fstar.core.models import DomainError
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService
 from tests.test_dispatch import DispatchCase
 
 
@@ -210,7 +210,7 @@ class ContextHandoffTests(DispatchCase):
                            'dispatch', 'context', '--selection', str(selection_file)])
         self.assertEqual(0, status)
         self.assertEqual('user rule\n', json.loads(output.getvalue())['loaded'][1]['text'])
-        with mock.patch('fstar.runtime.inject.read_budgets', return_value={'max_file_bytes': 2, 'max_artifact_bytes': 2, 'max_total_bytes': 2}):
+        with mock.patch('fstar.agents.inject.read_budgets', return_value={'max_file_bytes': 2, 'max_artifact_bytes': 2, 'max_total_bytes': 2}):
             selected = prepare_read_context(self.store, self.selection())
         self.assertEqual([], selected['loaded'])
         self.assertEqual('deferred', selected['context_report']['unloaded'][0]['status'])

@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.project import initialize_project, initialize_user
+from fstar.core.project import initialize_project, initialize_user
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -102,7 +102,7 @@ class ExperienceBridgeTests(unittest.TestCase):
                 "assessment": {"reviewed": self.reviewed(), "coverage": "complete"}}
 
     def reviewed(self):
-        from fstar.knowledge import load_catalog
+        from fstar.core.knowledge import load_catalog
         catalog = load_catalog(user_root=self.user, project_root=self.project)
         return [{"key": item.key, "digest": item.digest}
                 for item in list(catalog.documents) + list(catalog.indexes)]

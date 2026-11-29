@@ -27,3 +27,4 @@ npm-debug.log*
 # Host-generated local directories (agent workspaces).
 .agents/
 .codex/
+.fstar/.tmp-wiring-bundle/

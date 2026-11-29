@@ -19,13 +19,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fstar.crossproject import (CROSS_LINKS_KEY, SPEC_NOTE_KEY,
+from fstar.core.crossproject import (CROSS_LINKS_KEY, SPEC_NOTE_KEY,
                                 CrossProjectService, cross_project_locks,
                                 project_identity, spec_status)
-from fstar.models import DomainError
-from fstar.project import initialize_project
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.models import DomainError
+from fstar.core.project import initialize_project
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 def _git(repo: Path) -> None:
@@ -135,7 +135,7 @@ class CreateChildTests(CrossProjectCase):
         ms.create(name="root", title="M", description="", actor=self.actor)
         cross = CrossProjectService(mstore)
         tstore = self._store(target)
-        from fstar.store import TaskStore
+        from fstar.core.store import TaskStore
         original_write = TaskStore.write
         def failing_write(store, task_dir, data, **kwargs):
             if store is mstore:
@@ -163,7 +163,7 @@ class CreateChildTests(CrossProjectCase):
         tstore, ts = self._service(target)
         ts.create(name="leaf", title="L", description="", actor=self.actor)
         cross = CrossProjectService(mstore)
-        from fstar.store import TaskStore
+        from fstar.core.store import TaskStore
         original_write = TaskStore.write
         def failing_write(store, task_dir, data, **kwargs):
             if store.project_root == mstore.project_root:
@@ -610,11 +610,11 @@ class CrossProjectLockRecheckTests(CrossProjectCase):
         subprocess.run(["git", "-C", str(main), "worktree", "add", "-q",
                         "-b", "recheck", str(worktree)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        from fstar.project import initialize_project as init_project
+        from fstar.core.project import initialize_project as init_project
         mstore = self._store(main)
         wstore = self._store(worktree)
         self.assertEqual(mstore.lock_path, wstore.lock_path)
-        from fstar.tasks import TaskService
+        from fstar.core.tasks import TaskService
         TaskService(mstore).create(name="existing", title="E", description="",
                                    actor=self.actor)
         # An unrelated third project so the contended store is the master.
@@ -631,7 +631,7 @@ class CrossProjectLockRecheckTests(CrossProjectCase):
                              force_separate=True)
             return result
 
-        with mock.patch("fstar.store.fcntl.flock", side_effect=transition):
+        with mock.patch("fstar.core.store.fcntl.flock", side_effect=transition):
             with self.assertRaises(DomainError) as caught:
                 with cross_project_locks(wstore, ostore):
                     self.fail("a stale store wrote through cross-project locks")
@@ -649,7 +649,7 @@ class CrossProjectLockRecheckTests(CrossProjectCase):
         self.assertFalse((main / ".fstar/tasks/wrong-root").exists())
 
     def test_cross_project_lock_recheck_is_recoverable(self):
-        from fstar.crossproject import cross_project_locks
+        from fstar.core.crossproject import cross_project_locks
         master, target = self._repo("recheck-a"), self._repo("recheck-b")
         mstore, tstore = self._store(master), self._store(target)
         # A plain acquisition with an unchanged layout still works after the

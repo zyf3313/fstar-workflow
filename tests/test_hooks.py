@@ -6,11 +6,11 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fstar.evidence import EvidenceService, file_digest
-from fstar.models import DomainError
-from fstar.runtime import hooks, inject, registration
-from fstar.store import TaskStore
-from fstar.tasks import TaskService, source_snapshot
+from fstar.core.evidence import EvidenceService, file_digest
+from fstar.core.models import DomainError
+from fstar.agents import hooks, inject, registration
+from fstar.core.store import TaskStore
+from fstar.core.tasks import TaskService, source_snapshot
 
 
 class Clock:
@@ -240,7 +240,7 @@ class ExtensionConsumerTests(HookCase):
         self.assertNotIn("root/doc/prd.md", {entry["path"] for entry in context()["loaded"]})
 
     def test_session_context_and_dispatch_use_explicit_grants_without_writes(self):
-        from fstar.dispatch import DispatchService, build_payload
+        from fstar.core.dispatch import DispatchService, build_payload
         empty = Path(self.tmp.name) / "empty"
         empty.mkdir()
         grant = self.service.enable_extension(None, authorization={"id": "multi-agent", "scope": "custom", "included": ["research"], "excluded": ["parallel-implement"], "source": {"type": "test"}}, actor=self.user)["authorization"]
@@ -558,7 +558,7 @@ class WorkerContextTests(HookCase):
 class WorkerResultTests(HookCase):
     def dispatch_payload(self, ref="root", role="implement", plan_item_ids=None):
         """A registered fstar.dispatch.v1 payload for the harvest delegation."""
-        from fstar.dispatch import build_payload
+        from fstar.core.dispatch import build_payload
         return build_payload(role=role, task_ref=ref,
                              plan_item_ids=plan_item_ids or ["P-1"],
                              allowed_paths=["src.py"],
@@ -684,7 +684,7 @@ class WorkerResultTests(HookCase):
 
     def test_hook_and_cli_harvest_do_not_double_record(self):
         """Host event + CLI harvest of the same result record evidence once."""
-        from fstar.dispatch import DispatchService
+        from fstar.core.dispatch import DispatchService
         self.create()
         self.start()
         artifact = self.make_doc()
@@ -774,7 +774,7 @@ class DocChangeTests(HookCase):
         """doc-change emits the canonical fstar.change.v1 shape owned by
         runtime-dispatch, preserving the actual affected-item data (never an
         empty affected list that would read 'affects nothing')."""
-        from fstar.dispatch import CHANGE_SCHEMA, validate_change
+        from fstar.core.dispatch import CHANGE_SCHEMA, validate_change
         self.create()
         self.start()
         artifact = self.make_doc()
@@ -796,7 +796,7 @@ class DocChangeTests(HookCase):
     def test_doc_change_unknown_plan_items_conservative(self):
         """Without an established item mapping the change message is
         explicitly unknown, never silently empty."""
-        from fstar.dispatch import validate_change
+        from fstar.core.dispatch import validate_change
         self.create()
         self.start()
         artifact = self.make_doc()  # establishes the artifact map
@@ -1295,7 +1295,7 @@ class CliHookTests(HookCase):
         result harvested through the hook CLI entry records exactly once,
         and the same result replayed through the dispatch CLI records
         nothing further."""
-        from fstar.dispatch import build_payload
+        from fstar.core.dispatch import build_payload
         self.create()
         self.start()
         artifact = self.make_doc()
@@ -1419,7 +1419,7 @@ class EnforcedRuleTests(HookCase):
         env.pop("FSTAR_PROJECT", None)
         empty = Path(self.tmp.name) / "empty"
         empty.mkdir()
-        process = subprocess.run([sys.executable, "-m", "fstar.runtime", "session-context"],
+        process = subprocess.run([sys.executable, "-m", "fstar.agents", "session-context"],
                                  input=json.dumps({"session_id": "s1"}), text=True,
                                  capture_output=True, cwd=str(self.project), env=env, timeout=30)
         self.assertEqual(process.returncode, 0, process.stderr)
@@ -1429,7 +1429,7 @@ class EnforcedRuleTests(HookCase):
         # Not initialized: the project field stays "-".
         empty = Path(self.tmp.name) / "empty2"
         empty.mkdir()
-        process = subprocess.run([sys.executable, "-m", "fstar.runtime", "session-context"],
+        process = subprocess.run([sys.executable, "-m", "fstar.agents", "session-context"],
                                  input=json.dumps({"session_id": "s1"}), text=True,
                                  capture_output=True, cwd=str(empty), env=env, timeout=30)
         self.assertEqual(process.returncode, 0, process.stderr)
@@ -1440,7 +1440,7 @@ class EnforcedRuleTests(HookCase):
 
 
 class HostEntryTests(HookCase):
-    """python3 -m fstar.runtime <hook> with host payload on stdin."""
+    """python3 -m fstar.agents <hook> with host payload on stdin."""
 
     def _run(self, hook_name, payload=None, cwd=None):
         import os
@@ -1453,7 +1453,7 @@ class HostEntryTests(HookCase):
         env.pop("FSTAR_USER_ROOT", None)
         env.pop("FSTAR_RUNTIME_ROOT", None)
         process = subprocess.run(
-            [sys.executable, "-m", "fstar.runtime", hook_name],
+            [sys.executable, "-m", "fstar.agents", hook_name],
             input=json.dumps(payload or {}), text=True, capture_output=True,
             cwd=str(cwd or (Path(self.tmp.name) / "empty")), env=env, timeout=30)
         return process

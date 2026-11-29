@@ -15,17 +15,33 @@ const ROOT = path.resolve(__dirname, '..');
 const ASSETS_PATH = path.join(ROOT, 'resources', 'package-assets.json');
 
 // The whitelist mirrors package.json "files"; keep both in sync when editing.
-const RESOURCE_DIRS = ['skills', 'agents', 'templates', 'references', 'runtime'];
+// After the package restructure (design §2.7) skills/agents/runtime assets
+// live under src/fstar/{skills,agents}/resources; their package source paths
+// changed but the installer's cache destinations are the published contract
+// and stay resources/<skills|agents|runtime>/...
+const RESOURCE_DIRS = [
+  // [repository source dir, package destination prefix]
+  { dir: 'resources/templates', destination: 'resources/templates' },
+  { dir: 'resources/references', destination: 'resources/references' },
+  { dir: 'src/fstar/skills/resources', destination: 'resources/skills' },
+  // The runtime trio (routing/prompt-states/capabilities) lives under
+  // src/fstar/agents/resources/runtime but keeps its own cache destination
+  // root resources/runtime, so it is collected separately below; the agents
+  // scan must not double-collect it.
+  { dir: 'src/fstar/agents/resources', destination: 'resources/agents', skip: ['runtime'] },
+  { dir: 'src/fstar/agents/resources/runtime', destination: 'resources/runtime' },
+];
 const SRC_DIR = path.join(ROOT, 'src', 'fstar');
 const BIN_FILES = ['bin/fstar.cjs', 'bin/fstar-hook.cjs', 'bin/fstar-bootstrap.py'];
 
-function walk(dir, collected) {
+function walk(dir, collected, base = null) {
+  const root = base || dir;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      walk(full, collected);
+      walk(full, collected, root);
     } else if (entry.isFile()) {
-      collected.push(path.relative(ROOT, full));
+      collected.push(path.relative(root, full));
     }
   }
   return collected;
@@ -62,22 +78,25 @@ function collectFiles() {
     }
     files.push({ source: relative, destination: relative, kind: 'launcher' });
   }
-  const python = walk(SRC_DIR, [])
-    .filter((relative) => relative.endsWith('.py'))
-    .sort();
+  const python = walk(SRC_DIR, [], ROOT).filter((relative) => relative.endsWith('.py')).sort();
   for (const relative of python) {
     files.push({ source: relative, destination: relative, kind: 'python' });
   }
-  for (const dir of RESOURCE_DIRS) {
-    const absolute = path.join(ROOT, 'resources', dir);
+  for (const entry of RESOURCE_DIRS) {
+    const absolute = path.join(ROOT, entry.dir);
     if (!fs.existsSync(absolute)) {
-      throw new Error('missing resource directory resources/' + dir);
+      throw new Error('missing resource directory ' + entry.dir);
     }
-    const items = walk(absolute, [])
-      .map((relative) => path.relative(path.join(ROOT, 'resources'), relative))
-      .sort();
+    const items = walk(absolute, []).sort(); // repo-relative under entry.dir
     for (const relative of items) {
-      files.push({ source: 'resources/' + relative, destination: 'resources/' + relative, kind: 'resource' });
+      if ((entry.skip || []).some((skip) => relative === skip || relative.startsWith(skip + '/'))) {
+        continue;
+      }
+      files.push({
+        source: entry.dir + '/' + relative,
+        destination: entry.destination + '/' + relative,
+        kind: 'resource',
+      });
     }
   }
   return files;

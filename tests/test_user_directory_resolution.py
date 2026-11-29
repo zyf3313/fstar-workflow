@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.models import DomainError
-from fstar.project import initialize_project
-from fstar.store import POINTER_FILE, TaskStore, find_project_root
+from fstar.core.models import DomainError
+from fstar.core.project import initialize_project
+from fstar.core.store import POINTER_FILE, TaskStore, find_project_root
 from tests.test_worktree_shared_root import WorktreeCase
 
 ROOT = Path(__file__).resolve().parents[1]

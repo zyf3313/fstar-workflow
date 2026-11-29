@@ -28,12 +28,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from fstar import installer  # noqa: E402
-from fstar.models import DomainError  # noqa: E402
-from fstar.store import TaskStore  # noqa: E402
-from fstar.tasks import TaskService, EXTENSIONS, source_snapshot  # noqa: E402
+from fstar.install import installer  # noqa: E402
+from fstar.core.models import DomainError  # noqa: E402
+from fstar.core.store import TaskStore  # noqa: E402
+from fstar.core.tasks import TaskService, EXTENSIONS, source_snapshot  # noqa: E402
 
+# After the restructure the skills/agents resources live under src/fstar;
+# the retirement scan covers both roots.
 RESOURCES = REPO / "resources"
+SKILLS_RESOURCES = REPO / "src" / "fstar" / "skills" / "resources"
+AGENTS_RESOURCES = REPO / "src" / "fstar" / "agents" / "resources"
 
 
 def _sha_bytes(payload: bytes) -> str:
@@ -113,38 +117,38 @@ class TestNoFstarDocReferences(unittest.TestCase):
         return hits
 
     def test_resources_and_readme_have_no_fstar_doc_references(self):
-        self.assertEqual([], self._search(RESOURCES))
+        self.assertEqual([], self._search(RESOURCES) + self._search(SKILLS_RESOURCES) + self._search(AGENTS_RESOURCES))
         self.assertNotIn("fstar-doc", (REPO / "README.md").read_text(encoding="utf-8"))
 
     def test_skill_directory_removed_and_checklist_kept(self):
-        self.assertFalse((RESOURCES / "skills" / "fstar-doc").exists())
-        self.assertEqual(sorted(p.name for p in (RESOURCES / "skills").iterdir()), [
+        self.assertFalse((SKILLS_RESOURCES / "fstar-doc").exists())
+        self.assertEqual(sorted(p.name for p in SKILLS_RESOURCES.iterdir()), [
             "fstar-archive", "fstar-check", "fstar-clarify", "fstar-continue",
             "fstar-debug", "fstar-execute", "fstar-help", "fstar-init",
             "fstar-learn", "fstar-plan"])
         # document-checklist.md stays: fstar-check and fstar-editor still use it.
         checklist = RESOURCES / "references" / "document-checklist.md"
         self.assertTrue(checklist.is_file(), checklist)
-        check_skill = (RESOURCES / "skills" / "fstar-check" / "SKILL.md").read_text(encoding="utf-8")
-        editor_card = (RESOURCES / "agents" / "fstar-editor.md").read_text(encoding="utf-8")
+        check_skill = (SKILLS_RESOURCES / "fstar-check" / "SKILL.md").read_text(encoding="utf-8")
+        editor_card = (AGENTS_RESOURCES / "fstar-editor.md").read_text(encoding="utf-8")
         self.assertIn("document-checklist.md", check_skill + editor_card)
 
     def test_relocated_duties_are_explicitly_covered(self):
-        plan = (RESOURCES / "skills" / "fstar-plan" / "SKILL.md").read_text(encoding="utf-8")
+        plan = (SKILLS_RESOURCES / "fstar-plan" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("user-supplied planning document", plan)
         self.assertIn("preserve their content as the authority", plan)
         self.assertIn("item markers, artifact_map markers", plan)
         self.assertIn("author = the user", plan)
         self.assertIn("unknown facts stay 待确认", plan)
-        execute = (RESOURCES / "skills" / "fstar-execute" / "SKILL.md").read_text(encoding="utf-8")
+        execute = (SKILLS_RESOURCES / "fstar-execute" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("route it through fstar-plan storage first", execute)
         self.assertIn("deliverables registry", execute)
         self.assertIn("Queue edits to the same file", execute)
         self.assertIn("reject a stale-baseline overwrite", execute)
-        routing = (RESOURCES / "runtime" / "routing.md").read_text(encoding="utf-8")
+        routing = (AGENTS_RESOURCES / "runtime" / "routing.md").read_text(encoding="utf-8")
         self.assertIn("user-supplied planning document must be stored into the current task directory", routing)
         self.assertIn("storing a user-supplied planning document through `fstar-plan`", routing)
-        clarify = (RESOURCES / "skills" / "fstar-clarify" / "SKILL.md").read_text(encoding="utf-8")
+        clarify = (SKILLS_RESOURCES / "fstar-clarify" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("use `fstar-plan`", clarify)
 
 
@@ -174,7 +178,7 @@ class TestExtensionMappingAndCompatibility(CoreCase):
         self.assertEqual([r["id"] for r in task["extensions"]], ["planning-review"])
 
     def test_document_storage_with_custom_grant_does_not_require_plan(self):
-        from fstar.extensions import grants, includes
+        from fstar.core.extensions import grants, includes
         self.service.create(name="root", title="Root", description="d", actor=self.agent, session_id="s1")
         self.service.enable_extension("root", authorization={
             "id": "planning-review", "scope": "custom",
@@ -184,8 +188,8 @@ class TestExtensionMappingAndCompatibility(CoreCase):
         self.assertTrue(includes(authorized, "planning-review", "prd"))
         self.assertTrue(includes(authorized, "planning-review", "design"))
         self.assertFalse(includes(authorized, "planning-review", "plan"))
-        routing = (RESOURCES / "runtime" / "routing.md").read_text(encoding="utf-8")
-        plan = (RESOURCES / "skills" / "fstar-plan" / "SKILL.md").read_text(encoding="utf-8")
+        routing = (AGENTS_RESOURCES / "runtime" / "routing.md").read_text(encoding="utf-8")
+        plan = (SKILLS_RESOURCES / "fstar-plan" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("does not require `plan` for a `prd` or `design` document", routing)
         self.assertIn("Creating or updating a plan through `fstar-plan` requires `plan`", routing)
         self.assertIn("even if `plan` is excluded or unlisted", plan)
@@ -227,7 +231,7 @@ class TestExtensionMappingAndCompatibility(CoreCase):
             self.store.write(self.store.resolve("old"), task)
         self.service.start("old", actor=self.user, confirmation=self.source("old"), session_id="s1")
         lease = self.service.acquire_lease("old", holder="coordinator", role="coordinator", actor=self.agent)
-        from fstar.evidence import file_digest
+        from fstar.core.evidence import file_digest
         snapshot = self.service.evidence.snapshot("old", artifact="doc/prd.md", items=["R-001"])
         delivery = self.service.evidence.delivery_snapshot(["src.py"])
         self.service.evidence.record("old", lease_token=lease["token"], evidence={

@@ -14,10 +14,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.models import DomainError
-from fstar.project import (doctor_worktree_report, initialize_project,
+from fstar.core.models import DomainError
+from fstar.core.project import (doctor_worktree_report, initialize_project,
                            uninitialized_init_hint)
-from fstar.store import (POINTER_FILE, TaskStore, find_project_root,
+from fstar.core.store import (POINTER_FILE, TaskStore, find_project_root,
                          worktree_shared_main_root)
 
 
@@ -74,7 +74,7 @@ class FindProjectRootWorktreeTests(WorktreeCase):
         self.assertEqual(main_store.storage_mode, worktree_store.storage_mode)
 
     def test_tasks_created_in_worktree_are_visible_from_main_tree(self):
-        from fstar.tasks import TaskService
+        from fstar.core.tasks import TaskService
         main = self._main_repo()
         worktree = self._worktree(main)
         service = TaskService(self._store(find_project_root(worktree)))
@@ -154,7 +154,7 @@ class FindProjectRootWorktreeTests(WorktreeCase):
 
 class DoctorWorktreeReportTests(WorktreeCase):
     def _schema_storage(self, cwd: Path):
-        from fstar.installer import Roots, _schema_report
+        from fstar.install.installer import Roots, _schema_report
         roots = Roots(user_root=self.user_root, runtime_root=self.runtime,
                       project_root=find_project_root(cwd), host_roots={},
                       bundle_root=None, invoke_root=cwd)
@@ -219,7 +219,7 @@ class ModeRegressionTests(WorktreeCase):
         self.assertEqual("project-shared", self._store(worktree).storage_mode)
 
     def test_pointer_data_root_unchanged_outside_worktrees(self):
-        from fstar.store import _read_pointer, _safe_pointer_data_root
+        from fstar.core.store import _read_pointer, _safe_pointer_data_root
         main = self._main_repo(storage="user-directory")
         record = _read_pointer(main / POINTER_FILE)
         data = _safe_pointer_data_root(main, record)
