@@ -12,7 +12,10 @@ Python 3.9+ standard library only, with a thin Node wrapper for host
 integration. No third-party runtime dependencies.
 
 ```
-Session starts ──► hook injects routing + project index (from disk, not memory)
+Session starts ──► hook injects routing + project index (from disk, not memory) — the
+runtime routing and prompt-state files live under
+`src/fstar/agents/resources/runtime/` in the package and are installed
+from there
       │
       ▼
 Plan ──► Start ──► Implement ⇄ Check ──► Fresh evidence ──► Awaiting acceptance ──► User acceptance ──► Archive
@@ -497,12 +500,13 @@ explicit, one-time, user-initiated, and traceable in the event log.
                    structure, error handling, quality/logging guidelines;
                    UI topics get component/state/type-safety) — user-authored
                    specs are never overwritten
-~/.claude/         hooks (settings.json), 10 skills, 5 agent cards   [global by default]
+~/.claude/         hooks (settings.json), 10 skills, 6 agent cards   [global by default]
 ~/.fstar/          user-level resource cache (shared, versioned) — never host config
 ```
 
-The five role cards cover research, implementation, checking, editing, and
-learning. Resources are installed and updated **globally by default** (since 0.7.0):
+The six role cards cover research, implementation, checking, editing,
+learning, and stewardship (task lifecycle operations and document
+creation). Resources are installed and updated **globally by default** (since 0.7.0):
 `fstar install` and `fstar update` target the user-level `~/.claude` skills,
 agents, and hooks, so one global update serves every project. Your project
 keeps only its own data (tasks, specs, identity). An explicit
@@ -564,11 +568,11 @@ deletes an externally reused file.
 
 ## Host support
 
-One capability matrix (in `src/fstar/runtime/registration.py`) is the single
-source of truth: the installer only installs a cell marked `supported`, the
-doctor reports every cell as-is, and an unverified cell is never described
-as guaranteed. `fstar doctor` prints the same matrix with the resolved
-location per host.
+One capability matrix (in `integrations/registration_data.py`, re-exported
+via `src/fstar/install/installer.py`) is the single source of truth: the
+installer only installs a cell marked `supported`, the doctor reports
+every cell as-is, and an unverified cell is never described as guaranteed.
+`fstar doctor` prints the same matrix with the resolved location per host.
 
 | Host | Hooks | Skills | Agents | Instructions |
 |---|---|---|---|---|
@@ -594,16 +598,21 @@ invoked manually), which runs the same code path as the host event.
 
 Run `fstar <command> --help` for flags. The commands group by purpose:
 
-- **Task lifecycle** — `task create|list|current|locate`, `start`, `accept`,
-  `archive`, `drop`, `continue`, `state show`
+- **Task lifecycle** — `task create|list|current|locate|unarchive`,
+  `start`, `accept`, `archive`, `drop`, `continue`, `state show`.
+  `task create --origin FILE` links a follow-up task to a possibly
+  archived parent requirement task.
 - **Verification** — `review record|list`, `evidence invalidate`,
   `acceptance status`
 - **Extensions** — `extension list|enable|disable`
 - **Project** — `init`, `rebind`
 - **Cross-project** — `cross create-child|link|links|dispatch`
-- **Install maintenance** — `install`, `update`, `uninstall`, `doctor`,
-  `migrate`, `version`, `resource-inspect`, `resource-remind`,
-  `resource-migrate`, `resource-defer`
+- **Install maintenance** — `install`, `update` (add `--prune-stale` to
+  review and archive old resource version directories after confirmation),
+  `uninstall`, `doctor`, `migrate`, `version`, `resource-inspect`,
+  `resource-remind`, `resource-migrate` (`--layout` for an explicit
+  layout migration, `--prune-stale` for stale resource versions),
+  `resource-defer`
 - **Optional Magpie soft router** — built into `install`/`update`
   (`--native-only` opts out; see "Optional Magpie soft router" below);
   `scripts/integrate-magpie.cjs` remains as a convenience wrapper
@@ -627,7 +636,7 @@ session (or clear/compact it) for the new version to take effect.
 ### Layout upgrades: automatic migration or uninstall + reinstall
 
 `fstar update` also detects a package layout behind the installed code
-(layout 1 → 2 with the 0.11 package restructure) and runs the layout
+(layout 1 → 2 with the package restructure) and runs the layout
 migration automatically before the update, reusing the installer's
 transaction machinery (snapshot/rollback/interrupted-recovery). You can run
 it explicitly with `fstar resource-migrate --layout` (add `--dry-run` for a
@@ -747,11 +756,19 @@ build script regenerates it and the tests verify it is truthful.
 ## Layout
 
 ```
-bin/         Node launchers + Python bootstrap
-src/fstar/   the kernel (install, tasks, dispatch, evidence, hooks runtime)
-resources/   10 skills, 5 role cards, templates (task/ + scenario references), routing
-scripts/     package build
-tests/       Python and Node suites
+bin/           Node launchers + Python bootstrap
+src/fstar/     the kernel split into packages: core (tasks, dispatch,
+               evidence, knowledge), install (installer, layout,
+               migration), skills/ and agents/ (role cards and skill
+               bodies incl. runtime routing/prompt states), plugins
+               (host integration skeleton)
+integrations/  per-host integration packages (claude-code, codex) with
+               the shared host capability matrix (registration_data.py)
+resources/     templates (task/ + scenario references) and references
+               (document-checklist, knowledge-format, technical-design
+               profiles); skills and role cards live under src/fstar/
+scripts/       package build
+tests/         Python and Node suites
 ```
 
 ## License
