@@ -998,6 +998,7 @@ class ApplyTests(KnowledgeFixture):
                                        content="# 项目索引\n\n已重写。\n")])
         self.assertEqual(before, self.snapshot())
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root bypasses chmod-based permission checks")
     def test_an_unreadable_lock_is_an_explicit_error_not_a_leak(self):
         lock = self.project / ".fstar" / "runtime" / "knowledge" / "lock"
         lock.parent.mkdir(parents=True)
