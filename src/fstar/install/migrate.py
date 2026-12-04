@@ -1,156 +1,129 @@
-"""One-shot package layout migration (design §5, P-004, criteria A-003).
+"""Schema 1 -> 2 migration with snapshots and rollback (design 11.1, A-028).
 
-Extends the existing resource-migration command surface with a ``--layout``
-mode and is invoked automatically by ``fstar update`` when the installed
-layout is behind ``PACKAGE_LAYOUT_VERSION`` (design §4.3).
-
-The migration reuses the installer's transaction machinery (the same
-``_Journal`` write-ahead log that backs install/update and
-``resource-migrate``): the writes below are journaled under
-``<user_root>/install-backups/<operation-id>/`` and restored if the run
-fails part-way.
-
-What a layout 1 → 2 migration does to an old install:
-
-1. writes the fast probe ``<user_root>/layout-version`` and stamps
-   ``layout_version`` on the installed manifest;
-2. stamps ``layout_version`` on the cache manifests of the installed
-   resource versions (they stay byte-identical otherwise: the user cache
-   layout is a published contract, design §2.7);
-3. reports the stale resource version directories so the caller can offer
-   ``fstar resource-migrate --prune-stale`` (design §4.4 — never part of
-   this migration, always a separate confirmed step).
-
-Idempotent: a root already at (or above) the target layout is a no-op.
+Active tasks are rewritten to the 20-field schema; archived tasks are left
+untouched (the new kernel only reads their name/title/branch/date). The
+original task.json files are snapshotted under data_root/migrations/<id>/
+so `migrate --rollback <id>` restores them and puts the schema marker back.
 """
 from __future__ import annotations
 
 import json
-import uuid
+import re
+import shutil
+import time
 from pathlib import Path
-from typing import Optional
 
-from .. import PACKAGE_LAYOUT_VERSION
-from .installer import (
-    Roots,
-    _Journal,
-    _TRANSACTION,
-    _atomic_write_bytes,
-    _atomic_write_json,
-    _load_manifest_safe,
-    utc_now,
-)
-from . import layout as layout_module
+from ..core import models, paths
+from ..core.models import DomainError
+from ..core.store import TaskStore
 
-LAYOUT_MIGRATION_SCHEMA = "fstar.layout-migration.v1"
+PHASE_MAP = {"planning": "clarify", "clarify": "clarify", "in_progress": "work",
+             "work": "work", "awaiting_acceptance": "accept", "accept": "accept",
+             "completed": "archive", "archive": "archive"}
+EVENT_MAP = {"created": "created", "mode": "mode", "phase": "phase", "confirm": "confirm",
+             "return": "return", "accept": "accept", "drop": "drop", "revive": "revive",
+             "archive": "archive", "started": "phase", "accepted": "accept",
+             "completed": "archive"}
 
 
-def layout_migration_report(user_root: Path) -> dict:
-    """Read-only summary of what a layout migration would do."""
-    user_root = user_root.expanduser().resolve()
-    installed = layout_module.detected_layout_version(user_root)
-    stale = layout_module.stale_resource_versions(user_root)
-    needed = (installed or 1) < PACKAGE_LAYOUT_VERSION
-    return {
-        "schema": LAYOUT_MIGRATION_SCHEMA,
-        "installed_layout_version": installed,
-        "target_layout_version": PACKAGE_LAYOUT_VERSION,
-        "needs_migration": needed,
-        "stale_resource_versions": stale,
-        "actions": (["write <user_root>/layout-version",
-                     "stamp layout_version on the install manifest",
-                     "stamp layout_version on cached resource manifests",
-                     "report stale resource versions"]
-                    if needed else []),
-        "read_only": True,
-    }
+def _task_json_files(root: Path) -> list:
+    if not (root / "tasks").is_dir():
+        return []
+    found = [p for p in sorted((root / "tasks").glob("*/task.json"))]
+    found += sorted((root / "tasks").glob("*/subtasks/*/task.json"))
+    return found
 
 
-def migrate_layout(*, user_root: Path, runtime_root: Optional[Path] = None,
-                   project_root: Optional[Path] = None,
-                   dry_run: bool = False) -> dict:
-    """Bring a user root from its recorded layout to the current one.
+def _convert(old: dict, subtask: bool, has_prd: bool) -> dict:
+    phase = PHASE_MAP.get(old.get("phase"), "clarify")
+    if not has_prd:
+        # C-181: without a new-format prd.md the task restarts at clarify.
+        phase = "clarify"
+    task = models.new_task(old.get("name") or "task", old.get("title") or old.get("name") or "task",
+                           "full", now=old.get("createdAt") or models.now_iso(),
+                           git=None if subtask else {"branch": old.get("branch") or "",
+                                                     "base": old.get("base_branch") or "",
+                                                     "worktree": old.get("worktree_path") or "",
+                                                     "commit": old.get("commit") or ""},
+                           subtask=subtask)
+    task["phase"] = phase
+    if old.get("origin"):
+        task["origin"] = old["origin"]
+    if old.get("archivedAt"):
+        task["archivedAt"] = old["archivedAt"]
+    if old.get("completedAt"):
+        task["completedAt"] = old["completedAt"]
+    for record in old.get("events") or []:
+        mapped = EVENT_MAP.get(record.get("type"))
+        if mapped and isinstance(record.get("at"), str):
+            entry = {"type": mapped, "at": record["at"]}
+            for key in ("to", "item", "reason", "from"):
+                if record.get(key):
+                    entry[key] = record[key]
+            task["events"].append(entry)
+    if old.get("acceptance"):
+        task["events"].append({"type": "accept", "at": models.now_iso()})
+    # No confirmations survive: the exit gates list what the user must
+    # re-confirm (C-181 pending re-confirmation).
+    return task
 
-    All writes go through the installer journal (rollback on failure); the
-    migration is idempotent and a root already at the target layout is a
-    reported no-op. ``dry_run`` returns the plan without writing anything.
-    """
-    user_root = user_root.expanduser().resolve()
-    report = layout_migration_report(user_root)
-    if not report["needs_migration"]:
-        return {"schema": LAYOUT_MIGRATION_SCHEMA, "result": "noop",
-                "installed_layout_version": report["installed_layout_version"],
-                "target_layout_version": PACKAGE_LAYOUT_VERSION,
-                "stale_resource_versions": report["stale_resource_versions"]}
+
+def migrate_to_schema_2(project_root: Path, *, dry_run: bool = False) -> dict:
+    store = TaskStore(project_root)
+    schema = paths.read_schema(store.fstar_root)
+    if schema == 2:
+        raise DomainError("already_schema_2", "This project already uses schema 2", status=3)
+    if schema != 1:
+        raise DomainError("project_not_initialized", "No schema 1 project found here", status=2)
+    files = _task_json_files(store.fstar_root)
+    plan = []
+    for path in files:
+        old = json.loads(path.read_text(encoding="utf-8"))
+        subtask = path.parent.parent.name == "subtasks"
+        has_prd = (path.parent / "prd.md").is_file()
+        converted = _convert(old, subtask, has_prd)
+        models.validate_task(converted, subtask=subtask)
+        plan.append({"path": path, "old": old, "new": converted})
+    summary = [{"task": p["new"]["name"], "phase": p["new"]["phase"],
+                "subtask": p["path"].parent.parent.name == "subtasks"} for p in plan]
     if dry_run:
-        return {"schema": LAYOUT_MIGRATION_SCHEMA, "result": "dry_run", **report}
-    operation_id = "mig-layout-%s" % uuid.uuid4().hex[:10]
-    backup_root = user_root / "install-backups" / operation_id
-    journal = _Journal(backup_root / "journal.jsonl", Roots(
-        user_root=user_root,
-        runtime_root=(runtime_root or user_root / "runtime").expanduser().resolve(),
-        project_root=project_root.expanduser().resolve() if project_root else None,
-        host_roots={}))
-    token = _TRANSACTION.set(journal)
-    try:
-        applied = []
-        # 1. fast probe
-        probe = user_root / layout_module.LAYOUT_VERSION_FILENAME
-        journal.record_write(probe,
-                              probe.read_bytes() if probe.is_file() else None,
-                              ("%s\n" % PACKAGE_LAYOUT_VERSION).encode("utf-8"))
-        _atomic_write_bytes(probe, ("%s\n" % PACKAGE_LAYOUT_VERSION).encode("utf-8"))
-        applied.append("layout-version")
-        # 2. install manifest
-        manifest, _problem = _load_manifest_safe(user_root)
-        if manifest is not None:
-            updated = dict(manifest)
-            updated["layout_version"] = PACKAGE_LAYOUT_VERSION
-            _atomic_write_json(user_root / ".install-manifest.json", updated)
-            applied.append(".install-manifest.json")
-        # 3. cached resource manifests: stamp the field in place, one
-        # journaled write per version directory that has a manifest.
-        resources = user_root / "resources"
-        if resources.is_dir():
-            for entry in sorted(resources.iterdir()):
-                path = entry / "manifest.json"
-                if not entry.is_dir() or entry.is_symlink() or not path.is_file():
-                    continue
-                try:
-                    document = json.loads(path.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                if not isinstance(document, dict):
-                    continue
-                before = path.read_bytes()
-                updated_cache = dict(document)
-                updated_cache["layout_version"] = PACKAGE_LAYOUT_VERSION
-                after = (json.dumps(updated_cache, ensure_ascii=False, indent=2)
-                         + "\n").encode("utf-8")
-                journal.record_write(path, before, after)
-                _atomic_write_bytes(path, after)
-                applied.append(str(path))
-        _atomic_write_json(user_root / "layout-migration.json", {
-            "schema": LAYOUT_MIGRATION_SCHEMA, "operation_id": operation_id,
-            "from_layout_version": report["installed_layout_version"],
-            "to_layout_version": PACKAGE_LAYOUT_VERSION,
-            "at": utc_now(), "applied": applied,
-        })
-    except BaseException:
-        _TRANSACTION.reset(token)
-        journal.restore()
-        raise
-    else:
-        journal.complete()
-        _TRANSACTION.reset(token)
-    return {"schema": LAYOUT_MIGRATION_SCHEMA, "result": "migrated",
-            "operation_id": operation_id, "backup_root": str(backup_root),
-            "from_layout_version": report["installed_layout_version"],
-            "to_layout_version": PACKAGE_LAYOUT_VERSION,
-            "applied": applied,
-            "stale_resource_versions": report["stale_resource_versions"],
-            "stale_hint": ("%d stale resource version directories detected; run "
-                           "`fstar resource-migrate --prune-stale` to review and "
-                           "archive them (never silently deleted)"
-                           % len(report["stale_resource_versions"])
-                           if report["stale_resource_versions"] else None)}
+        return {"dry_run": True, "tasks": summary,
+                "archived_untouched": bool((store.fstar_root / "archive").is_dir())}
+    migration_id = "m%s" % int(time.time())
+    snapshot = store.fstar_root / "migrations" / migration_id
+    snapshot.mkdir(parents=True)
+    for item in plan:
+        relative = item["path"].relative_to(store.fstar_root)
+        backup = snapshot / relative
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item["path"], backup)
+        item["path"].write_text(json.dumps(item["new"], ensure_ascii=False, indent=2) + "\n",
+                                encoding="utf-8")
+    marker = paths.schema_path(store.fstar_root)
+    marker.write_text("2\n", encoding="utf-8")
+    (snapshot / "manifest.json").write_text(json.dumps(
+        {"id": migration_id, "at": models.now_iso(), "tasks": summary,
+         "schema_before": 1}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"migration": migration_id, "tasks": summary,
+            "snapshot": str(snapshot),
+            "archived_untouched": bool((store.fstar_root / "archive").is_dir())}
+
+
+def rollback(project_root: Path, migration_id: str) -> dict:
+    if not re.fullmatch(r"m\d+", migration_id or ""):
+        raise DomainError("invalid_migration", "Migration id looks like m1700000000", status=2)
+    store = TaskStore(project_root)
+    snapshot = store.fstar_root / "migrations" / migration_id
+    if not snapshot.is_dir():
+        raise DomainError("migration_not_found", "No such migration snapshot",
+                          {"id": migration_id}, status=2)
+    restored = []
+    for path in sorted(snapshot.rglob("task.json")):
+        relative = path.relative_to(snapshot)
+        target = store.fstar_root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        restored.append(str(relative))
+    paths.schema_path(store.fstar_root).write_text("1\n", encoding="utf-8")
+    shutil.rmtree(snapshot)
+    return {"rolled_back": migration_id, "restored": restored}

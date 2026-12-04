@@ -380,6 +380,17 @@ def _cmd_sync(args, store) -> dict:
     return result
 
 
+# --- bug ---------------------------------------------------------------------
+
+def _cmd_bug(args, store) -> dict:
+    from .core import bug
+    report = bug.collect(store)
+    markdown = bug.render(report, args.body or "")
+    if args.submit:
+        return {"report": markdown, **bug.submit(markdown, quote=args.quote)}
+    return {"report": markdown, **bug.save(markdown, store.user_home)}
+
+
 # --- host bridge --------------------------------------------------------------
 
 def _cmd_hook(args) -> int:
@@ -387,7 +398,19 @@ def _cmd_hook(args) -> int:
     return agents.__main__.main([args.hook_name])
 
 
-# --- init / rebind (project skeleton; S12 adds --host-memory and migrate) ----
+# --- migrate ----------------------------------------------------------------
+
+def _cmd_migrate(args) -> dict:
+    from .install.migrate import migrate_to_schema_2, rollback
+    target = Path(args.project).expanduser().resolve() if getattr(args, "project", None) else Path.cwd()
+    if args.rollback:
+        return rollback(target, args.rollback)
+    if args.to_schema != 2:
+        raise DomainError("unsupported_target", "Only --to-schema 2 exists", {"target": args.to_schema}, status=2)
+    return migrate_to_schema_2(target, dry_run=args.dry_run)
+
+
+# --- init / rebind (project skeleton) ------------------------------------------
 
 def _cmd_init(args) -> dict:
     from .core import project
@@ -400,11 +423,26 @@ def _cmd_init(args) -> dict:
     # init_skeleton never overwrites an existing file.
     store = TaskStore(target, user_home=user_home)
     skeleton = paths.init_skeleton(store.fstar_root, store.project_id)
+    host_memory = None
+    if args.host_memory == "off":
+        # A-042: only the user's explicit choice writes the host setting.
+        settings = target / ".claude" / "settings.local.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        current = {}
+        if settings.is_file():
+            try:
+                current = json.loads(settings.read_text(encoding="utf-8"))
+            except ValueError:
+                current = {}
+        current["autoMemoryEnabled"] = False
+        settings.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        host_memory = "off"
     return {"root": str(result.root), "created": [str(p) for p in result.created],
             "preserved": [str(p) for p in result.preserved],
             "warnings": [w.message for w in result.warnings],
             "skeleton_added": [str(p) for p in skeleton],
-            "storage": store.storage_mode, "schema": paths.read_schema(store.fstar_root)}
+            "storage": store.storage_mode, "schema": paths.read_schema(store.fstar_root),
+            "host_memory": host_memory}
 
 
 def _cmd_rebind(args) -> dict:
@@ -541,8 +579,22 @@ def register_core_commands(subparsers) -> None:
     init.add_argument("path", nargs="?", default=".")
     init.add_argument("--storage", choices=["project-shared", "project-local", "user-directory"])
     init.add_argument("--force-separate", action="store_true")
+    init.add_argument("--host-memory", choices=["off"],
+                      help="write autoMemoryEnabled:false to .claude/settings.local.json (A-042)")
     init.add_argument("--dry-run", action="store_true")
     init.set_defaults(handler=_cmd_init)
+
+    migrate = subparsers.add_parser("migrate")
+    migrate.add_argument("--to-schema", type=int)
+    migrate.add_argument("--dry-run", action="store_true")
+    migrate.add_argument("--rollback", metavar="ID")
+    migrate.set_defaults(handler=_cmd_migrate)
+
+    bug = subparsers.add_parser("bug")
+    bug.add_argument("--body", help="what happened, expected, actual, environment")
+    bug.add_argument("--submit", action="store_true")
+    bug.add_argument("--quote")
+    bug.set_defaults(handler=_cmd_bug)
 
     rebind = subparsers.add_parser("rebind")
     rebind.add_argument("path")
