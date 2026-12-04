@@ -28,9 +28,8 @@ from .core.tasks import TaskService
 OPTIONAL_HANDLER_ATTR = "_fstar_module_handler"
 ALWAYS_BUDGET = 8000  # design 5.18: single injection budget
 
-# 0.14 optional command modules are gone: dispatch, crossproject,
-# global_resources, magpie integrations (A-030). The installer returns as a
-# rewritten module in S14; `init` and `rebind` are owned by this CLI.
+# The rewritten installer (S14) registers install/update/uninstall/doctor/
+# version itself; init and rebind are owned by this CLI directly.
 
 
 def _store(args) -> TaskStore:
@@ -610,6 +609,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true")
     subparsers = parser.add_subparsers(dest="command", required=True)
     register_core_commands(subparsers)
+    try:
+        from .install import installer
+        installer.register_commands(subparsers)
+    except ImportError as exc:
+        print("fstar: module_unavailable: install.installer (%s)" % exc, file=sys.stderr)
     return parser
 
 
