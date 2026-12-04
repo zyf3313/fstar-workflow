@@ -21,15 +21,10 @@ const ASSETS_PATH = path.join(ROOT, 'resources', 'package-assets.json');
 // and stay resources/<skills|agents|runtime>/...
 const RESOURCE_DIRS = [
   // [repository source dir, package destination prefix]
-  { dir: 'resources/templates', destination: 'resources/templates' },
-  { dir: 'resources/references', destination: 'resources/references' },
+  // 0.15 ships exactly 6 skills and 3 role cards; the 0.14 template
+  // library and runtime trio are gone (R9, S11).
   { dir: 'src/fstar/skills/resources', destination: 'resources/skills' },
-  // The runtime trio (routing/prompt-states/capabilities) lives under
-  // src/fstar/agents/resources/runtime but keeps its own cache destination
-  // root resources/runtime, so it is collected separately below; the agents
-  // scan must not double-collect it.
-  { dir: 'src/fstar/agents/resources', destination: 'resources/agents', skip: ['runtime'] },
-  { dir: 'src/fstar/agents/resources/runtime', destination: 'resources/runtime' },
+  { dir: 'src/fstar/agents/resources', destination: 'resources/agents' },
 ];
 const SRC_DIR = path.join(ROOT, 'src', 'fstar');
 // The host integrations package sits beside src/ (design §6); its Python

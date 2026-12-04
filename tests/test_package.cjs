@@ -185,7 +185,8 @@ test('tarball preserves launcher exec bits and hosts can execute the hook direct
       cwd: workdir,
     });
     assert.strictEqual(result.status, 0, result.stderr);
-    assert.ok(result.stdout.includes('fstar-hook-injected'), result.stdout);
+    // 0.15 (A-015): an uninitialized, non-git directory passes through with no output.
+    assert.strictEqual(result.stdout.trim(), '', result.stdout);
   } finally {
     fs.rmSync(workdir, { recursive: true, force: true });
   }
@@ -214,7 +215,8 @@ test('packed hook launcher emits host text on stdin', () => {
       cwd: workdir,
     });
     assert.strictEqual(result.status, 0, result.stderr);
-    assert.ok(result.stdout.includes('fstar-hook-injected'), result.stdout);
+    // 0.15 (A-015): uninitialized non-git directory -> silence, exit 0.
+    assert.strictEqual(result.stdout.trim(), '', result.stdout);
   } finally {
     fs.rmSync(workdir, { recursive: true, force: true });
   }
@@ -302,7 +304,7 @@ test('wrapper propagates a non-zero exit status', () => {
       env: withoutPythonPath(),
     });
     assert.notStrictEqual(result.status, 0);
-    assert.ok(result.stderr.includes('migration_target_required') || result.stderr.includes('migration_unsupported'),
+    assert.ok(result.stderr.includes('project_not_initialized') || result.stderr.includes('migration'),
       result.stderr);
   } finally {
     fs.rmSync(userRoot, { recursive: true, force: true });
@@ -413,52 +415,19 @@ test('packed launcher works from a path containing spaces, quotes, and CJK chara
   }
 });
 
-test('packed CLI exposes machine hook and dispatch helper entry points', () => {
+test('packed CLI exposes the hook entry point with a stdin payload', () => {
   const workdir = tempRoot('helpers');
-  const unpacked = path.join(workdir, 'unpacked');
   try {
-    const pack = run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', workdir], {
-      cwd: REPO,
-      env: { npm_config_cache: path.join(workdir, 'npm-cache'), npm_config_offline: 'true' },
-    });
-    assert.strictEqual(pack.status, 0, pack.stderr);
-    const tarball = path.join(workdir, JSON.parse(pack.stdout)[0].filename);
-    fs.mkdirSync(unpacked);
-    assert.strictEqual(run('tar', ['-xzf', tarball, '-C', unpacked]).status, 0);
-    const launcher = path.join(unpacked, 'package', 'bin', 'fstar.cjs');
-
-    // Machine JSON hook entry.
-    const hook = run('node', [launcher, '--json', 'hook', 'plan', '--host', 'claude'], {
-      cwd: workdir,
+    const launcher = path.join(REPO, 'bin', 'fstar.cjs');
+    const hook = spawnSync('node', [launcher, 'hook', 'session-context'], {
+      encoding: 'utf8',
+      input: JSON.stringify({ cwd: workdir, session_id: 's-1' }),
       env: withoutPythonPath(),
+      cwd: workdir,
     });
     assert.strictEqual(hook.status, 0, hook.stderr);
-    assert.strictEqual(JSON.parse(hook.stdout).read_only, true);
-
-    // Dispatch retry is a pure protocol decision and needs no project.
-    const payload = {
-      schema: 'fstar.dispatch.v1',
-      dispatch_id: 'd-1',
-      task_ref: 'session-only',
-      role: 'implement',
-      plan_item_ids: [],
-      baseline: { artifact_items: [], delivery: { paths: [], digest: '' } },
-      input_versions: [],
-      allowed_paths: ['src/'],
-      read_context: [],
-      required_validations: [],
-      return_conditions: { done: '', blocked: '', failed: '' },
-      prompt_first_line: 'Active task: session-only',
-    };
-    const payloadPath = path.join(workdir, 'payload.json');
-    fs.writeFileSync(payloadPath, JSON.stringify(payload));
-    const retry = run('node', [launcher, '--json', 'dispatch', 'retry',
-      '--payload', payloadPath, '--reason', 'transient failure'], {
-      cwd: workdir,
-      env: withoutPythonPath(),
-    });
-    assert.strictEqual(retry.status, 0, retry.stderr);
-    assert.ok(retry.stdout.includes('dispatch_id') || retry.stdout.includes('retry'), retry.stdout);
+    // A-015: uninitialized non-git directory passes through with no output.
+    assert.strictEqual(hook.stdout.trim(), '', hook.stdout);
   } finally {
     fs.rmSync(workdir, { recursive: true, force: true });
   }

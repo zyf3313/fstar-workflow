@@ -393,8 +393,8 @@ def _cmd_bug(args, store) -> dict:
 # --- host bridge --------------------------------------------------------------
 
 def _cmd_hook(args) -> int:
-    from . import agents
-    return agents.__main__.main([args.hook_name])
+    from .agents.__main__ import main as hook_main
+    return hook_main([args.hook_name])
 
 
 # --- migrate ----------------------------------------------------------------

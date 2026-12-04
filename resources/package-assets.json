@@ -1,10 +1,11 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.14.0",
-  "resource_version": "12",
+  "cli_version": "0.15.0-dev.1",
+  "resource_version": "13",
   "supported_data_schemas": [
-    1
+    1,
+    2
   ],
   "source_ref": "zyf3313/fstar-trellis-ext@674bea37cf2f6f25cd20dab93e1a54ae1f13ce66 (verified reachable 2026-11-01; templates are structural adaptations with provenance notes, never verbatim copies); mattpocock/skills@49dd158d1076134a641b33efb035946536778336 grilling (MIT; the fstar-clarify interview protocol is a structural adaptation, not a verbatim copy)",
   "license_status": "source-pending-adaptation-only",
@@ -23,7 +24,7 @@
       "source": "bin/fstar-hook.cjs",
       "destination": "bin/fstar-hook.cjs",
       "kind": "launcher",
-      "sha256": "9e8e08a012303f8a337b2d6fc81f3557a4aa64f1032c1d9755a2fc56a44615b3"
+      "sha256": "59f441b6b051cb630c23e354c0c07e5bced800796226302c080faacd1e07843f"
     },
     {
       "source": "bin/fstar-bootstrap.py",
@@ -35,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "b6129cc3183047c8559e80a59ce57d5886285aaf1fb358d66ca947b1f60f4706"
+      "sha256": "aa5ff5f0a9403c285ea444b2e104aa6697b4e8d747e6fba251a352708a91200e"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -47,31 +48,37 @@
       "source": "src/fstar/agents/__init__.py",
       "destination": "src/fstar/agents/__init__.py",
       "kind": "python",
-      "sha256": "7a5774ea48866afb166f610209a5c2419e01c4670ceaf79540a47de9596930e6"
+      "sha256": "ed87d279bf0d6c81935330f13d843574d0fda16270eec88c55452aeb3cf2339f"
     },
     {
       "source": "src/fstar/agents/__main__.py",
       "destination": "src/fstar/agents/__main__.py",
       "kind": "python",
-      "sha256": "2f6d183222669e6a458a95f3df333daa4a4ad902ba1efdb02a610265d04a266d"
+      "sha256": "3c29f9ef42c0edf8b0f1266b743f2b9717a2317a56e8e9bd0d788c062d93750b"
+    },
+    {
+      "source": "src/fstar/agents/gates.py",
+      "destination": "src/fstar/agents/gates.py",
+      "kind": "python",
+      "sha256": "b5fc11f973b78ae338c35ae4ee63b3ae538ead93cb0cb0d50e2bd3e1caec4922"
     },
     {
       "source": "src/fstar/agents/hooks.py",
       "destination": "src/fstar/agents/hooks.py",
       "kind": "python",
-      "sha256": "81edeb0c72a398f4af7494d4abc771641833dde3a5529a6cce7ca4523accddef"
+      "sha256": "727d34e290fe0881a17f1460ccbbfc9de37920be3aaffe686c406cf6d284fa09"
     },
     {
       "source": "src/fstar/agents/inject.py",
       "destination": "src/fstar/agents/inject.py",
       "kind": "python",
-      "sha256": "1679be3927431fa4099a24ac4265f9f4254e7cab0bdf3817b1870cc0711ae6f4"
+      "sha256": "0a042d23f101a9178fa8a209d2185f8b905cc8faa204d3b0f6391115790350cd"
     },
     {
       "source": "src/fstar/cli.py",
       "destination": "src/fstar/cli.py",
       "kind": "python",
-      "sha256": "38c6db3d8b936b25640fa765c5eb4b5916d6ba9da4bbf938a675e39f5289269d"
+      "sha256": "c4e8eef548e5aa37cb7d913ace5c13c209043f80fc5414876b609390bc8263f5"
     },
     {
       "source": "src/fstar/core/__init__.py",
@@ -80,76 +87,118 @@
       "sha256": "082e33790d7d9d1da7ea9a05c463e9cf3852f6ee2c0d3068c03a91c000a48c00"
     },
     {
+      "source": "src/fstar/core/agenda.py",
+      "destination": "src/fstar/core/agenda.py",
+      "kind": "python",
+      "sha256": "7736ca3a1e5f1ee2f4f6a4a7ab9757c23b8d2c1d227eeaa84fc7c22788885699"
+    },
+    {
+      "source": "src/fstar/core/bug.py",
+      "destination": "src/fstar/core/bug.py",
+      "kind": "python",
+      "sha256": "f0d294cfd077355dede162de53402b9c2a09689775e598c952d76c6f99b75282"
+    },
+    {
       "source": "src/fstar/core/config.py",
       "destination": "src/fstar/core/config.py",
       "kind": "python",
-      "sha256": "75eb5632fe858611dcef516ea7a813373468560b4e23c312c42720d661676532"
+      "sha256": "9fc4345eb60b67052dd70080f8f83e81b8b1428708e39da89881e26a7046ea06"
     },
     {
-      "source": "src/fstar/core/content.py",
-      "destination": "src/fstar/core/content.py",
+      "source": "src/fstar/core/confirm.py",
+      "destination": "src/fstar/core/confirm.py",
       "kind": "python",
-      "sha256": "486cb3d59e3ff7320b0b721332243afa9c2f693abc1e0827f251ef99ec445b98"
+      "sha256": "7fdb44cc8174f41f224482b66ac9dbec4821bde04864c4a99e2f42919415623f"
     },
     {
-      "source": "src/fstar/core/crossproject.py",
-      "destination": "src/fstar/core/crossproject.py",
+      "source": "src/fstar/core/fingerprint.py",
+      "destination": "src/fstar/core/fingerprint.py",
       "kind": "python",
-      "sha256": "19af98fa1ff1ca3549ea191139537f5af33669e6dc2877c7857e8206981e7a93"
+      "sha256": "8d0b833edcf9e21a170bf8bf51861734de6f77d6cbc16bd68cac0c973ab9589b"
     },
     {
-      "source": "src/fstar/core/dispatch.py",
-      "destination": "src/fstar/core/dispatch.py",
+      "source": "src/fstar/core/gitinfo.py",
+      "destination": "src/fstar/core/gitinfo.py",
       "kind": "python",
-      "sha256": "67a482fac6318559bde86efecc13730774bd7498da394ebf236f4691e91cf223"
+      "sha256": "9d2cf33bd33dcab6b85eec07dff16b5d5f67da3fd96da182624fe599503f27eb"
     },
     {
-      "source": "src/fstar/core/evidence.py",
-      "destination": "src/fstar/core/evidence.py",
+      "source": "src/fstar/core/inbox.py",
+      "destination": "src/fstar/core/inbox.py",
       "kind": "python",
-      "sha256": "7c45267cf2900a469781d51849514d19f80cfc3fa611e88858d3036dd3bf76a7"
-    },
-    {
-      "source": "src/fstar/core/extensions.py",
-      "destination": "src/fstar/core/extensions.py",
-      "kind": "python",
-      "sha256": "6fc01d9c263442945d4a4944daab59152d1b7d4f80c7fb565f8461eae744bde7"
+      "sha256": "561298553efa0505a9ac73d2c0807584b6d0f5c88c933bc1dbafcbd502821126"
     },
     {
       "source": "src/fstar/core/knowledge.py",
       "destination": "src/fstar/core/knowledge.py",
       "kind": "python",
-      "sha256": "0e2da1ff58922aa4debb000830820ab61a61a10483ce78e6acf1a4a2f7768291"
-    },
-    {
-      "source": "src/fstar/core/learn_bridge.py",
-      "destination": "src/fstar/core/learn_bridge.py",
-      "kind": "python",
-      "sha256": "ac863c03d61a1d60bd81c9543f5325fb7fbcabc9019432224fe559b5ff0b52a3"
+      "sha256": "e5fb92b97ef97d0391a1f05e1b81c797b86f2bd8d7407cb6228646a17488f4e0"
     },
     {
       "source": "src/fstar/core/models.py",
       "destination": "src/fstar/core/models.py",
       "kind": "python",
-      "sha256": "ad70458092cd07b1bbb8c6287f7d20183a2f84ab8562c30941f8358e6804778d"
+      "sha256": "cff64094e316c6c42798d0c70749068ea9552ea4e2aaca07176ef63a1fb346d6"
+    },
+    {
+      "source": "src/fstar/core/modes.py",
+      "destination": "src/fstar/core/modes.py",
+      "kind": "python",
+      "sha256": "62355d4cbb888b47bbd44ce6ff410285be464a1921b6850c41e5b0526ce94d68"
+    },
+    {
+      "source": "src/fstar/core/paths.py",
+      "destination": "src/fstar/core/paths.py",
+      "kind": "python",
+      "sha256": "71c67d7b63bfaa73462d70567a095f84139199c6e81d5b867e50db9e29af25cb"
+    },
+    {
+      "source": "src/fstar/core/phases.py",
+      "destination": "src/fstar/core/phases.py",
+      "kind": "python",
+      "sha256": "94616f1ea0466b2fbec4c2a3b2dbbbd554a9c86276ca6f1a4351e397add536e3"
+    },
+    {
+      "source": "src/fstar/core/plan_table.py",
+      "destination": "src/fstar/core/plan_table.py",
+      "kind": "python",
+      "sha256": "028767a226ca09fe153f566f401808c2e3d6b274af8d7e28cdec9328fc048c41"
     },
     {
       "source": "src/fstar/core/project.py",
       "destination": "src/fstar/core/project.py",
       "kind": "python",
-      "sha256": "7b07cb5994b23016bf7131ef5b2d9094758e5df9a044703aaacb5a752e765a17"
+      "sha256": "c18e4332342fefd58a329c9fe93359ddb582ff67aa9c144916c7366fa62287c4"
+    },
+    {
+      "source": "src/fstar/core/repos.py",
+      "destination": "src/fstar/core/repos.py",
+      "kind": "python",
+      "sha256": "404a21a86cb0ea27c450accdf65fc445eb7f1620db8809847222427107ddf31d"
     },
     {
       "source": "src/fstar/core/store.py",
       "destination": "src/fstar/core/store.py",
       "kind": "python",
-      "sha256": "8a3bec33e921a921db79d42c852dbb0167a36523a198ac81a725f2dcda5d76f7"
+      "sha256": "831a3faa335c20ef8a132e8a9fb60306856f97cd8771f912e720985b3b371f8b"
     },
     {
       "source": "src/fstar/core/tasks.py",
       "destination": "src/fstar/core/tasks.py",
       "kind": "python",
-      "sha256": "c5ebc3a600c710878c4a460d9b794c61b7ad6d962a754f3ea2f7c7061765da79"
+      "sha256": "f37971e1a2d652e106689b21606a00832edf318a38f9228f928bbfdf673e2eb5"
+    },
+    {
+      "source": "src/fstar/core/vault.py",
+      "destination": "src/fstar/core/vault.py",
+      "kind": "python",
+      "sha256": "7ee9c77c056d6ba4c5cb175fdf0bd8c1e6f070c0725ba0d8aca6f9338c9684da"
+    },
+    {
+      "source": "src/fstar/core/verify.py",
+      "destination": "src/fstar/core/verify.py",
+      "kind": "python",
+      "sha256": "64ec6ac3c80fac4ad40bfd137abf54e7efcd82a76e9861bcb76ff802430a9146"
     },
     {
       "source": "src/fstar/install/__init__.py",
@@ -158,64 +207,34 @@
       "sha256": "ad40a6a95bd802fb79e684c31a76a154dc656a4e367b83c406ed4930e7795da2"
     },
     {
-      "source": "src/fstar/install/global_resources.py",
-      "destination": "src/fstar/install/global_resources.py",
-      "kind": "python",
-      "sha256": "958d4c89e0b362546212f46dc02ac57ee32731b75df341507fb059910e0d2f83"
-    },
-    {
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "97b9d9cbc13b9cd0f2b60b1771fb568aba5efa49e6d9ba38dd0f0d0ebe35903a"
+      "sha256": "cb25a18155774d7b77397ce82ed6bce3e050de13d9cfa970471f5ee677ae120f"
     },
     {
-      "source": "src/fstar/install/layout.py",
-      "destination": "src/fstar/install/layout.py",
+      "source": "src/fstar/install/manual.py",
+      "destination": "src/fstar/install/manual.py",
       "kind": "python",
-      "sha256": "19db9f3b31331f4aacc8e65267e387cdc7e48f1ae9be6a59707f4b2a2b7f2594"
+      "sha256": "49237e983c4708aece74d9dd5b3098935051d93a79efb1b630793e517c75eb49"
     },
     {
       "source": "src/fstar/install/migrate.py",
       "destination": "src/fstar/install/migrate.py",
       "kind": "python",
-      "sha256": "cfa5505036fc3c0b0203b9e148f9933d28d22a83d99ca8b762c358557c149d49"
+      "sha256": "1929c4884d32cdcb4f1b0fa218480809317baa67d2714cb202d63d2babb7b57a"
     },
     {
       "source": "src/fstar/plugins/__init__.py",
       "destination": "src/fstar/plugins/__init__.py",
       "kind": "python",
-      "sha256": "1ad4b857afc470863734d1428665153da6e94e94112ce12b5a32a80d3d496052"
+      "sha256": "0423eaa2e6eaf54e267f8a184385e9298e71d25d12ae718415e1538052c4d85e"
     },
     {
-      "source": "src/fstar/plugins/base.py",
-      "destination": "src/fstar/plugins/base.py",
+      "source": "src/fstar/plugins/cards.py",
+      "destination": "src/fstar/plugins/cards.py",
       "kind": "python",
-      "sha256": "53f6952182b12b7313c0a6c595e3e3e13ef608dc686d2ab1c7af80a147e89f64"
-    },
-    {
-      "source": "src/fstar/plugins/capability_adapters.py",
-      "destination": "src/fstar/plugins/capability_adapters.py",
-      "kind": "python",
-      "sha256": "6f88b945bcd6d0fce947c57e863ecb912e028fc92becc0c04159e1f11599688b"
-    },
-    {
-      "source": "src/fstar/plugins/registry/__init__.py",
-      "destination": "src/fstar/plugins/registry/__init__.py",
-      "kind": "python",
-      "sha256": "9838a66ed529185935e60d890f92a3edb26e3e887d7c6de7b6395a8fa261cf8c"
-    },
-    {
-      "source": "src/fstar/plugins/registry/magpie/__init__.py",
-      "destination": "src/fstar/plugins/registry/magpie/__init__.py",
-      "kind": "python",
-      "sha256": "63b68ca341565219b94c6d822e2b3b7191e25074f4632889d6a981d3b95a97e8"
-    },
-    {
-      "source": "src/fstar/plugins/registry/magpie/integration.py",
-      "destination": "src/fstar/plugins/registry/magpie/integration.py",
-      "kind": "python",
-      "sha256": "7a57175ec7cd5961674051f36c4249245ffe691aec8074a2e819ea256c9b5072"
+      "sha256": "b4f3e49609ec4f91535349b02bc6356adf86af6882a3bbe7b10cdda0943232ac"
     },
     {
       "source": "src/fstar/skills/__init__.py",
@@ -227,7 +246,7 @@
       "source": "src/fstar/skills/registry.py",
       "destination": "src/fstar/skills/registry.py",
       "kind": "python",
-      "sha256": "03a9d9ef8edc35dc3bfc59b9821af46dbb1eb168e601adedd95584f634942660"
+      "sha256": "ebf26362db49468c17d75087663cdff323143cde2db9b2ffc2635209aea82cda"
     },
     {
       "source": "integrations/__init__.py",
@@ -260,232 +279,58 @@
       "sha256": "c5710eae88b10323e1aff052b5411cd8d0553c442fdac09a1937deedffb54093"
     },
     {
-      "source": "resources/templates/entry/project-index.md",
-      "destination": "resources/templates/entry/project-index.md",
-      "kind": "resource",
-      "sha256": "a00e11dafcb8d59d1f7b876828fe55bf1292ba5ab69b9ab3aa54f59760a01719"
-    },
-    {
-      "source": "resources/templates/entry/user-index.md",
-      "destination": "resources/templates/entry/user-index.md",
-      "kind": "resource",
-      "sha256": "48ee29656eb3c8af41ac7449e6d53880a540618c28c03b2c0861124c84639fd6"
-    },
-    {
-      "source": "resources/templates/knowledge/memory.md",
-      "destination": "resources/templates/knowledge/memory.md",
-      "kind": "resource",
-      "sha256": "6b5740158aa4d937537bdf77059609fe676dbb3f4ad2972eaef8cc4d7afdc0ba"
-    },
-    {
-      "source": "resources/templates/knowledge/rule.md",
-      "destination": "resources/templates/knowledge/rule.md",
-      "kind": "resource",
-      "sha256": "558b635bbcbdb96f32ff81894f4ddf5b5285a1ad35e91242bf4ddd54f0923900"
-    },
-    {
-      "source": "resources/templates/knowledge/spec.md",
-      "destination": "resources/templates/knowledge/spec.md",
-      "kind": "resource",
-      "sha256": "e8a5e37354be46a69af7fbcc5224e6726e85e07cc6d8333ece4b4215536dc221"
-    },
-    {
-      "source": "resources/templates/scenarios/software/design.mapping.yaml",
-      "destination": "resources/templates/scenarios/software/design.mapping.yaml",
-      "kind": "resource",
-      "sha256": "dbcbe7f0fb806e72c47d770f92c362d8ff1ba5519e6cb477d22fc2c556427644"
-    },
-    {
-      "source": "resources/templates/scenarios/software/design.md",
-      "destination": "resources/templates/scenarios/software/design.md",
-      "kind": "resource",
-      "sha256": "de6baddb795f177d629b1fc30713332abe1124ba58cf8091cce56c66bb320c55"
-    },
-    {
-      "source": "resources/templates/scenarios/software/prd.mapping.yaml",
-      "destination": "resources/templates/scenarios/software/prd.mapping.yaml",
-      "kind": "resource",
-      "sha256": "9b4c67433f03b7aed2c017dd08ffc18cc2e88590ed9f756a745f3aff01f53048"
-    },
-    {
-      "source": "resources/templates/scenarios/software/prd.md",
-      "destination": "resources/templates/scenarios/software/prd.md",
-      "kind": "resource",
-      "sha256": "0e1877ca062eb95ed1aa50db0cf3c7341853e87adaa099ebdab99c90e9ba170d"
-    },
-    {
-      "source": "resources/templates/task/check.md",
-      "destination": "resources/templates/task/check.md",
-      "kind": "resource",
-      "sha256": "a58f449d910f6436234be35e63bdb8447952475ec0ba37b476136483a0721be8"
-    },
-    {
-      "source": "resources/templates/task/clarify.md",
-      "destination": "resources/templates/task/clarify.md",
-      "kind": "resource",
-      "sha256": "893b7549d04a669936c9e13cdced89d9dc53dc554518717cfa494169f590a03c"
-    },
-    {
-      "source": "resources/templates/task/criteria.mapping.yaml",
-      "destination": "resources/templates/task/criteria.mapping.yaml",
-      "kind": "resource",
-      "sha256": "aaa86e1b52c749940d9ba4c5a1bc0f8907b1d2cea362654f8ac3ab01ad930fe8"
-    },
-    {
-      "source": "resources/templates/task/criteria.md",
-      "destination": "resources/templates/task/criteria.md",
-      "kind": "resource",
-      "sha256": "abf6391ba22064f16a7224210a86f4a55c7bb0e5e59e2a66269b74144fa82a39"
-    },
-    {
-      "source": "resources/templates/task/plan.mapping.yaml",
-      "destination": "resources/templates/task/plan.mapping.yaml",
-      "kind": "resource",
-      "sha256": "1ce20103c0f6ae82047a15acb59cd4d093039356101ca7e2913158b580c4ffef"
-    },
-    {
-      "source": "resources/templates/task/plan.md",
-      "destination": "resources/templates/task/plan.md",
-      "kind": "resource",
-      "sha256": "014fe8e9df160da234ae0f3b2e894374f6dc66f2bb75b8f19cb677596bc76278"
-    },
-    {
-      "source": "resources/templates/task/research.md",
-      "destination": "resources/templates/task/research.md",
-      "kind": "resource",
-      "sha256": "5c489ced403a1681feb4e9ad8eb0c3d7b3aba78c25fb9bb2fa91f8ddc24ae35f"
-    },
-    {
-      "source": "resources/references/document-checklist.md",
-      "destination": "resources/references/document-checklist.md",
-      "kind": "resource",
-      "sha256": "955aa4e4592e421bb3e871677c0768e39f60ddfc5822b99c0b3fcc0f9f1b8fd0"
-    },
-    {
-      "source": "resources/references/knowledge-format.md",
-      "destination": "resources/references/knowledge-format.md",
-      "kind": "resource",
-      "sha256": "a18db9b9932bab84cfdbb4a464f6bf8e3e339fec552da1cfaa7a0aac6c7eeedc"
-    },
-    {
-      "source": "resources/references/technical-design-profiles.md",
-      "destination": "resources/references/technical-design-profiles.md",
-      "kind": "resource",
-      "sha256": "d51219967f3bb9aabbee5f5a908763ff6806c84709474ec2c941850626f073d5"
-    },
-    {
       "source": "src/fstar/skills/resources/fstar-archive/SKILL.md",
       "destination": "resources/skills/fstar-archive/SKILL.md",
       "kind": "resource",
-      "sha256": "53305227287f7d09b52b64725ad4bc8a00da2dfa59dc6f6fbec04ae85a69d30e"
+      "sha256": "6499b1aede90cdfd6d2f6097099554ae9480239b74bb950f50838be60bddd02a"
     },
     {
-      "source": "src/fstar/skills/resources/fstar-check/SKILL.md",
-      "destination": "resources/skills/fstar-check/SKILL.md",
+      "source": "src/fstar/skills/resources/fstar-bug/SKILL.md",
+      "destination": "resources/skills/fstar-bug/SKILL.md",
       "kind": "resource",
-      "sha256": "14457f352db9c50065413cc1958fc208072b7419b93b1456a34e8fcdbbccc126"
+      "sha256": "4496abe0f6f8d14469474b57afeaa673f955b8434bc2eeb22ccd80c92f51d589"
     },
     {
       "source": "src/fstar/skills/resources/fstar-clarify/SKILL.md",
       "destination": "resources/skills/fstar-clarify/SKILL.md",
       "kind": "resource",
-      "sha256": "bdc2fe3ff1899c77970d99156d7780302c42c19e337d5e255a1fbeef9a7a90c5"
+      "sha256": "a4b3b01cc4d06b555bcf6a6d13f80b0da3ca3ae9932965ece82fb249ce080d29"
     },
     {
-      "source": "src/fstar/skills/resources/fstar-continue/SKILL.md",
-      "destination": "resources/skills/fstar-continue/SKILL.md",
+      "source": "src/fstar/skills/resources/fstar-create/SKILL.md",
+      "destination": "resources/skills/fstar-create/SKILL.md",
       "kind": "resource",
-      "sha256": "74addc70b698ace2485f72bcbc8bb7d09c63096a7e17429ef299ac14abc21ca1"
-    },
-    {
-      "source": "src/fstar/skills/resources/fstar-debug/SKILL.md",
-      "destination": "resources/skills/fstar-debug/SKILL.md",
-      "kind": "resource",
-      "sha256": "50478b3e6fcf54369edee772da50cf89a1fdc127ef6fb2e2ec4846433c3ed1a3"
-    },
-    {
-      "source": "src/fstar/skills/resources/fstar-execute/SKILL.md",
-      "destination": "resources/skills/fstar-execute/SKILL.md",
-      "kind": "resource",
-      "sha256": "1811687715f48461cae7262a1ab726e8dc97326ae55d1dc8e2b3dbff185d2425"
-    },
-    {
-      "source": "src/fstar/skills/resources/fstar-help/SKILL.md",
-      "destination": "resources/skills/fstar-help/SKILL.md",
-      "kind": "resource",
-      "sha256": "bb32ae2021d391ff0e3bb27569e6e247662c9fc9a3130047aff1db635d87bc1e"
-    },
-    {
-      "source": "src/fstar/skills/resources/fstar-init/SKILL.md",
-      "destination": "resources/skills/fstar-init/SKILL.md",
-      "kind": "resource",
-      "sha256": "7af1c0e06dc98701d84e731706c32eb9316d750230059536feef5a526cfbb2ff"
-    },
-    {
-      "source": "src/fstar/skills/resources/fstar-learn/SKILL.md",
-      "destination": "resources/skills/fstar-learn/SKILL.md",
-      "kind": "resource",
-      "sha256": "2497cf49c036eb7a55a3c8799076b2f407e4051a42526e95cb385214703414bb"
+      "sha256": "74b4533e31014f55ad78918d89caff209a2945fc7de5d59c55239df1b344f9f2"
     },
     {
       "source": "src/fstar/skills/resources/fstar-plan/SKILL.md",
       "destination": "resources/skills/fstar-plan/SKILL.md",
       "kind": "resource",
-      "sha256": "b7d3304bd284b4a797465c5a11001ee64dee9b952118478e9a140031c76ddd2b"
+      "sha256": "2ce07381004c6cdd4043ac7e76bc0fe911a6963a4a8e11f71e43ce8174501a14"
+    },
+    {
+      "source": "src/fstar/skills/resources/fstar-work/SKILL.md",
+      "destination": "resources/skills/fstar-work/SKILL.md",
+      "kind": "resource",
+      "sha256": "8056e3cab1e4196f64ae9512668968c86869c517065435d3677cc4b28ae76b7d"
     },
     {
       "source": "src/fstar/agents/resources/fstar-check.md",
       "destination": "resources/agents/fstar-check.md",
       "kind": "resource",
-      "sha256": "e5f3d50ef3abe291a5f137e364b835b489231330f51e2c7baf9293bfdab71e02"
-    },
-    {
-      "source": "src/fstar/agents/resources/fstar-editor.md",
-      "destination": "resources/agents/fstar-editor.md",
-      "kind": "resource",
-      "sha256": "83fc191e4c5f7ca15791e6d78a8ef101bcde418816e507ca273432c2235cd18a"
+      "sha256": "8717458612998bc0d4e5a82004f020b7f14bddee66d5156cd43acf117f1311c3"
     },
     {
       "source": "src/fstar/agents/resources/fstar-implement.md",
       "destination": "resources/agents/fstar-implement.md",
       "kind": "resource",
-      "sha256": "8f9c6bc29a1deff4f38e408f7a92594384ac0a093720e69b70f63ff4aef00c69"
-    },
-    {
-      "source": "src/fstar/agents/resources/fstar-learn.md",
-      "destination": "resources/agents/fstar-learn.md",
-      "kind": "resource",
-      "sha256": "8bc66733ad0579e4a6e8c5e1bb76062347b526ae1ad6740df156ab435d2864b5"
+      "sha256": "14cb76faf93fbc9315754aab238ea8f57da5d01c1ffab2ec635c5ce0209bc805"
     },
     {
       "source": "src/fstar/agents/resources/fstar-research.md",
       "destination": "resources/agents/fstar-research.md",
       "kind": "resource",
-      "sha256": "adca793483bad808b62d94ce4bba412722da43995057ed1099f3185da03c7b7b"
-    },
-    {
-      "source": "src/fstar/agents/resources/fstar-steward.md",
-      "destination": "resources/agents/fstar-steward.md",
-      "kind": "resource",
-      "sha256": "2d7dd8597bc3f9a25d0318b9f7c82b6fe9e0b8247ded33b77c94c4683a711c50"
-    },
-    {
-      "source": "src/fstar/agents/resources/runtime/capabilities.md",
-      "destination": "resources/runtime/capabilities.md",
-      "kind": "resource",
-      "sha256": "3bda1d6643a8c45921563b9bbcb3c1b4844b44cab238b112d0a71f0c3fbf9b7d"
-    },
-    {
-      "source": "src/fstar/agents/resources/runtime/prompt-states.md",
-      "destination": "resources/runtime/prompt-states.md",
-      "kind": "resource",
-      "sha256": "bac2d490669c5669aeac85b42b51b62ec2d0a2f58b4b283352033cf120274eba"
-    },
-    {
-      "source": "src/fstar/agents/resources/runtime/routing.md",
-      "destination": "resources/runtime/routing.md",
-      "kind": "resource",
-      "sha256": "7c16f7d3711f53cc65bfe03db431b78f7e56be29d6db9cfb245f20296280824b"
+      "sha256": "91b535252e9d7fa541b906e705950508d26b0b94bea66973b32c8b027f911f6b"
     }
   ]
 }

@@ -366,8 +366,11 @@ def uninstall(roots: Roots, *, dry_run: bool = False) -> dict:
 
 
 def version_report(roots: Roots) -> dict:
-    return {"cli": CLI_VERSION, "hooks": list(HOOK_NAMES),
-            "skills": list(SKILLS), "roles": list(ROLES)}
+    dev = "dev" in CLI_VERSION
+    return {"schema": "fstar.version.v1", "cli": CLI_VERSION, "hooks": list(HOOK_NAMES),
+            "skills": list(SKILLS), "roles": list(ROLES),
+            "release_readiness": {"release_ready": not dev,
+                                  "channel": "next" if dev else "latest"}}
 
 
 def register_commands(subparsers) -> None:

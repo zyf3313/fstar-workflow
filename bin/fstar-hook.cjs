@@ -83,7 +83,7 @@ function launch(executable, args) {
 function main() {
   const args = process.argv.slice(2);
   if (args.length === 0) {
-    fail('hook_name_required', 'A hook name argument is required (session-context|worker-context|worker-result|doc-change)');
+    fail('hook_name_required', 'A hook name argument is required (session-context|prompt-context|pre-tool|worker-result|turn-end)');
     return;
   }
   // Keep the launcher honest about being unreadable when it must read stdin
