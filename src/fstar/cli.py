@@ -404,8 +404,9 @@ def _cmd_migrate(args) -> dict:
     target = Path(args.project).expanduser().resolve() if getattr(args, "project", None) else Path.cwd()
     if args.rollback:
         return rollback(target, args.rollback)
-    if args.to_schema != 2:
-        raise DomainError("unsupported_target", "Only --to-schema 2 exists", {"target": args.to_schema}, status=2)
+    target_schema = args.to_schema or 2  # --dry-run alone previews schema 2
+    if target_schema != 2:
+        raise DomainError("unsupported_target", "Only --to-schema 2 exists", {"target": target_schema}, status=2)
     return migrate_to_schema_2(target, dry_run=args.dry_run)
 
 
