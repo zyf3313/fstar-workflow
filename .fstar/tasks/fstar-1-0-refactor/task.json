@@ -1,0 +1,85 @@
+{
+  "acceptance": null,
+  "archivedAt": null,
+  "assignee": null,
+  "base_branch": "origin/main",
+  "blocked": null,
+  "branch": "feat/fstar-1-0-refactor",
+  "capabilities": [],
+  "children": [],
+  "commit": "e45980b281f4eba41f44ebcccb7cf300fe10fcda",
+  "completedAt": null,
+  "createdAt": "2026-12-01T07:54:45.079914Z",
+  "creator": "claude",
+  "description": "fstar 1.0 整体重构：以核心阶段与模式为中心，脚本控制阶段推进与闸门；hook/agent/skill 作为挂载到阶段上的附属能力并留出用户扩展口；规则瘦身；知识沉淀重构。全部子任务完成后统一验收、一次发版 1.0.0。",
+  "events": [
+    {
+      "at": "2026-12-01T07:54:45.080011Z",
+      "data": {
+        "parent": null
+      },
+      "id": "437a4ca9-8580-4355-9f17-6c3a408287a9",
+      "source": {
+        "actor": {
+          "id": "claude",
+          "role": "agent",
+          "session": null
+        },
+        "at": "2026-12-01T07:54:45.080003Z",
+        "quote": "",
+        "reference": "task create",
+        "scope": "task create",
+        "source_id": "be28feb6-e595-4ce8-bdcd-01186127edd7",
+        "type": "system",
+        "validates": ""
+      },
+      "type": "created"
+    },
+    {
+      "at": "2026-12-04T02:32:16.524751Z",
+      "data": {
+        "branch": "feat/fstar-1-0-refactor",
+        "detached": false,
+        "snapshot": "f2f82dfb4184922d35104bec22b6777f84c7ec33381068b290878b0dec1dc67f",
+        "worktree": "/root/workspace/fstar-workflow"
+      },
+      "id": "33f6fd78-f393-4310-81d3-1ba29ecb5255",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-12-04T02:32:16.512071Z",
+        "quote": "",
+        "reference": "plan.md approved by user 2026-12-04 (C-182)",
+        "scope": "start",
+        "source_id": "plan.md approved by user 2026-12-04 (C-182)",
+        "type": "command",
+        "validates": "0eb119849da1b1b037764cff469c58722d1cb49b4a91ec64834322f95d240cfc"
+      },
+      "type": "started"
+    }
+  ],
+  "evidence": [],
+  "extensions": [],
+  "id": "93de9304-6210-43ad-9ac8-cd1ab053f681",
+  "lease": null,
+  "meta": {
+    "disposition": null,
+    "git_binding": {
+      "detached": false,
+      "recorded_by": "branch_binding"
+    },
+    "related_tasks": [],
+    "reminders": {},
+    "templates": {}
+  },
+  "name": "fstar-1-0-refactor",
+  "notes": "",
+  "phase": "in_progress",
+  "pr_url": "",
+  "priority": "P2",
+  "title": "fstar 1.0 整体重构：核心阶段与模式",
+  "worktree_path": "/root/workspace/fstar-workflow"
+}

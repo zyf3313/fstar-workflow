@@ -35,7 +35,7 @@
       "task": "653479937fe241fd23ee6f03fe4e61724ee39f1406c18fad2e8d44339f467585"
     }
   },
-  "archivedAt": null,
+  "archivedAt": "2026-12-04T02:29:25.241198Z",
   "assignee": null,
   "base_branch": "origin/main",
   "blocked": null,
@@ -527,6 +527,53 @@
         "validates": "653479937fe241fd23ee6f03fe4e61724ee39f1406c18fad2e8d44339f467585"
       },
       "type": "accepted"
+    },
+    {
+      "at": "2026-12-04T02:29:25.241198Z",
+      "data": {
+        "archived_at": "2026-12-04T02:29:25.241198Z",
+        "operation_id": "87392c2d-870a-4112-aa34-58c3796b8f06",
+        "target": ".fstar/archive/2026-12/antigravity-adoption"
+      },
+      "id": "bfb70232-944a-43cf-88e6-9e08b2e8eaa8",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-12-04T02:29:25.241066Z",
+        "quote": "",
+        "reference": "plan.md S02, user approved plan 2026-12-04",
+        "scope": "archive",
+        "source_id": "plan.md S02, user approved plan 2026-12-04",
+        "type": "command",
+        "validates": "6291805fb089b193d7802c3b045de51570187c94a8befd741e065aaad81458e7"
+      },
+      "type": "archive_operation"
+    },
+    {
+      "at": "2026-12-04T02:29:25.255241Z",
+      "data": {
+        "operation_id": "87392c2d-870a-4112-aa34-58c3796b8f06",
+        "target": ".fstar/archive/2026-12/antigravity-adoption"
+      },
+      "id": "a29e15aa-ce89-40bb-be80-3f2c86d6afec",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-12-04T02:29:25.241066Z",
+        "quote": "",
+        "reference": "plan.md S02, user approved plan 2026-12-04",
+        "scope": "archive",
+        "source_id": "plan.md S02, user approved plan 2026-12-04",
+        "type": "command",
+        "validates": "6291805fb089b193d7802c3b045de51570187c94a8befd741e065aaad81458e7"
+      },
+      "type": "archived"
     }
   ],
   "evidence": [

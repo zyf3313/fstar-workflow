@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fstar 0.15 改造总览</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--card:#f6f8fa;--line:#d1d9e0;--accent:#0969da;--accent-bg:#ddf4ff;--ok:#1a7f37;--ok-bg:#dafbe1;--warn:#9a6700;--warn-bg:#fff8c5;--bad:#cf222e;--bad-bg:#ffebe9;--code:#eff2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--card:#151b23;--line:#3d444d;--accent:#4493f8;--accent-bg:#122d4f;--ok:#3fb950;--ok-bg:#12261e;--warn:#d29922;--warn-bg:#2b2111;--bad:#f85149;--bad-bg:#2d1418;--code:#1f2630}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1260px;margin:0 auto}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 14px;border-right:1px solid var(--line)}
+nav .brand{font-weight:700;font-size:16px;margin:0 8px 12px}
+nav a{display:block;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13.5px}
+nav a:hover{background:var(--card);color:var(--fg)}
+main{padding:32px 44px 90px}
+h1{font-size:28px;margin:0 0 6px}
+h2{font-size:21px;margin:52px 0 14px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:26px 0 10px}
+p{margin:8px 0}
+.sub{color:var(--muted);margin-bottom:22px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h4{margin:0 0 6px;font-size:16px}
+.card p{margin:4px 0;color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:14px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--card);font-weight:600;white-space:nowrap}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.8px;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.8px;line-height:1.6;margin:10px 0 16px}
+pre code{background:none;padding:0}
+.ref{display:inline-block;font-size:11px;color:var(--accent);background:var(--accent-bg);border-radius:4px;padding:0 5px;margin-left:3px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.ok{color:var(--ok);background:var(--ok-bg)}
+.warn{color:var(--warn);background:var(--warn-bg)}
+.bad{color:var(--bad);background:var(--bad-bg)}
+.note{border-left:3px solid var(--warn);background:var(--warn-bg);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0;font-size:14px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:14px 0 18px}
+.step{flex:1 1 150px;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:8px;padding:10px 12px}
+.step b{display:block;font-size:15px}
+.step .en{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:12.5px}
+.step p{font-size:13px;color:var(--muted);margin:6px 0 0}
+.arrow{align-self:center;color:var(--muted);font-size:18px}
+.dim{color:var(--muted)}
+ul{padding-left:20px;margin:6px 0 10px}
+li{margin:3px 0}
+footer{margin-top:60px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+<div class="brand">fstar 0.15 总览</div>
+<a href="#core">1. 核心原则</a>
+<a href="#compare">2. 改造前后</a>
+<a href="#phases">3. 阶段</a>
+<a href="#modes">4. 模式</a>
+<a href="#task">5. 任务结构</a>
+<a href="#verify">6. 验证</a>
+<a href="#control">7. 控制机制</a>
+<a href="#addons">8. 附属能力</a>
+<a href="#knowledge">9. 知识沉淀</a>
+<a href="#storage">10. 存放位置</a>
+<a href="#commands">11. 命令</a>
+<a href="#removed">12. 删除与保留</a>
+<a href="#release">13. 迁移与发版</a>
+<a href="#tests">14. 实测清单</a>
+<a href="#gaps">15. 遗漏检查</a>
+</nav>
+<main>
+
+<h1>fstar 0.15 改造总览</h1>
+<p class="sub">汇总任务 <code>fstar-1-0-refactor</code> 澄清阶段的全部结论（C-001 至 C-160，截至 2026-12-03）。这是设计，还没有实施。每段后面的蓝色编号对应 <code>clarify.md</code> 里的结论，方便核对。</p>
+
+<h2 id="core">1. 核心原则</h2>
+<div class="grid g2">
+<div class="card"><h4>脚本推阶段，AI 写内容 <span class="ref">C-003</span></h4>
+<p>阶段切换、出口检查、拦截改动、跑验收命令都由脚本执行。AI 不按顺序走时，脚本直接拒绝，不靠提示词提醒。AI 负责对话、写文档、写代码。</p></div>
+<div class="card"><h4>轻 <span class="ref">C-027</span></h4>
+<p>只留必要的文件、规则、角色和命令；当下用不到的内容不注入。不怕打乱现有结构，以轻为改造目标。</p></div>
+</div>
+<div class="grid g3" style="margin-top:14px">
+<div class="card"><h4>阶段是核心</h4><p>五个固定阶段由内核实现。模式只是配置，决定走哪些阶段、产出什么。</p></div>
+<div class="card"><h4>其余都是附属</h4><p>hook、agent、skill、插件挂在阶段上，用户可以按同样机制扩展。</p></div>
+<div class="card"><h4>你只看对话</h4><p>文件归 AI 写、AI 和脚本读；需要你决定的事都在对话里列出来确认。 <span class="ref">C-017</span></p></div>
+</div>
+
+<h2 id="compare">2. 改造前后</h2>
+<table>
+<tr><th>项</th><th>0.14 现状</th><th>0.15</th></tr>
+<tr><td>会话开始注入</td><td>服务器实测 26,321 字符，你本机 42.2KB；宿主上限 10,000 字符，超出只给前 2,000 字符预览</td><td>按状态拼装，只装当下要用的，低于上限并留余量 <span class="ref">C-042</span><span class="ref">C-144</span></td></tr>
+<tr><td>每轮注入</td><td>2,257 字符</td><td>一行，约 80 字符 <span class="ref">C-144</span></td></tr>
+<tr><td>加载可见性</td><td>状态行写在 stderr，你看不到</td><td><code>⏺ fstar</code> 状态行 + Loaded / Used 列表 <span class="ref">C-052</span><span class="ref">C-106</span></td></tr>
+<tr><td>hook</td><td>5 个（session-context、worker-context、worker-result、doc-change、prompt-context）</td><td>5 个，职责重分（见第 7 节） <span class="ref">C-043</span></td></tr>
+<tr><td>角色</td><td>6 个</td><td>3 个 <span class="ref">C-056</span></td></tr>
+<tr><td>技能</td><td>10 个，约 49KB</td><td>6 个，每个不超过 3KB <span class="ref">C-057</span><span class="ref">C-071</span><span class="ref">C-114</span></td></tr>
+<tr><td>扩展包</td><td>4 个，默认关闭，要协商授权</td><td>取消 <span class="ref">C-109</span></td></tr>
+<tr><td>顶层命令</td><td>30 个</td><td>24 个 <span class="ref">C-147</span></td></tr>
+<tr><td>task.json</td><td>26 个必需字段 + 6 个可选 + meta 下 5 个</td><td>18 个字段 <span class="ref">C-126</span></td></tr>
+<tr><td>任务文件</td><td>task.json、clarify.md、criteria.md、plan.md、design.md、checks/、doc/walkthrough.md</td><td>task.json、prd.md，按需 design.md、plan.md <span class="ref">C-028</span><span class="ref">C-032</span><span class="ref">C-137</span></td></tr>
+<tr><td>验证</td><td>每轮派独立检查、证据登记、新鲜度、条目快照</td><td>每条验收标准一句结果 + 一条命令，脚本看退出码 <span class="ref">C-020</span><span class="ref">C-022</span></td></tr>
+<tr><td>知识</td><td>规则、记忆、规范三类，十几个字段</td><td>规则、知识两类；记忆交给宿主；4 个控制字段 <span class="ref">C-082</span><span class="ref">C-092</span></td></tr>
+<tr><td>知识沉淀</td><td>后台 agent 自动识别、自动写入，质量低</td><td>对话中只记候选，归档时统一提炼，你一次确认 <span class="ref">C-093</span></td></tr>
+<tr><td>跨项目</td><td>主任务 + 每个仓库一个子任务，767 行</td><td>一个任务管多个仓库 <span class="ref">C-112</span></td></tr>
+</table>
+
+<h2 id="phases">3. 阶段</h2>
+<div class="flow">
+<div class="step"><b>澄清</b><span class="en">clarify</span><p>定做什么、做到什么程度。只读和讨论，不改产品代码。</p></div>
+<div class="arrow">→</div>
+<div class="step"><b>计划</b><span class="en">plan</span><p>定怎么做、分几块。可写任务文件，不改产品代码。</p></div>
+<div class="arrow">→</div>
+<div class="step"><b>执行</b><span class="en">work</span><p>改代码、派发并行实施、跑验收命令。</p></div>
+<div class="arrow">→</div>
+<div class="step"><b>验收</b><span class="en">accept</span><p>你对照验收标准判断；发现缺陷建修复子任务。</p></div>
+<div class="arrow">→</div>
+<div class="step"><b>归档</b><span class="en">archive</span><p>提炼知识候选，任务转为只读。</p></div>
+</div>
+<p class="dim">阶段顺序固定，只能一步步前进，能不能跳过由模式决定，AI 不能自己跳。 <span class="ref">C-007</span><span class="ref">C-008</span></p>
+
+<h3>离开每个阶段时，脚本检查什么</h3>
+<table>
+<tr><th>离开</th><th>脚本检查（不满足就拒绝切换）</th></tr>
+<tr><td><code>clarify</code></td><td><code>prd.md</code> 的"需求"和"验收标准"两节有你的确认，指纹和当前文件一致；"待定"一节里没有阻塞问题 <span class="ref">C-039</span><span class="ref">C-078</span></td></tr>
+<tr><td><code>plan</code></td><td><code>design.md</code> / <code>plan.md</code> 有你的确认；每条验收标准至少被一个任务项覆盖，引用的编号都存在，依赖没有循环 <span class="ref">C-039</span><span class="ref">C-135</span></td></tr>
+<tr><td><code>work</code></td><td>全部验收命令通过；full 模式另需审查结论；任务目录以外的改动列出来由你决定去留；最后列出提交计划，你确认一次 <span class="ref">C-033</span><span class="ref">C-039</span><span class="ref">C-040</span></td></tr>
+<tr><td><code>accept</code></td><td>你确认验收通过；所有子任务完成或丢弃；重跑父任务验收命令和全部回归测试。自验、提测、QA 由你自己掌控，fstar 不再细分 <span class="ref">C-127</span><span class="ref">C-129</span><span class="ref">C-130</span></td></tr>
+<tr><td><code>archive</code></td><td>知识候选已处理，或明确跳过 <span class="ref">C-039</span></td></tr>
+</table>
+
+<h3>其他规则</h3>
+<ul>
+<li><b>退回</b>：<code>fstar return &lt;阶段&gt;</code> 可从计划、执行、验收退回到更早的任一阶段，要写原因、要你同意；从退回的阶段起，已确认的内容标为过期，需要重新确认。从归档重新打开只有你能发起。 <span class="ref">C-010</span></li>
+<li><b>检查不是阶段</b>：放在执行阶段内部，最终检查通过是离开执行的条件。 <span class="ref">C-009</span></li>
+<li><b>丢弃</b>：任何阶段都可以 <code>drop</code>，之后可以 <code>revive</code>。 <span class="ref">C-049</span></li>
+</ul>
+
+<h2 id="modes">4. 模式</h2>
+<table>
+<tr><th>模式</th><th>适用</th><th>经过的阶段</th><th>建任务</th><th>你确认的时点</th><th>验证方式</th></tr>
+<tr><td><code>discuss</code> 讨论</td><td>问问题、聊方案、调研</td><td>clarify</td><td>否</td><td>结束时给结论摘要，问你要不要存档</td><td>—</td></tr>
+<tr><td><code>quick</code> 快速</td><td>范围明确的小改动</td><td>clarify → work → accept</td><td>否</td><td>动手前确认目标和验收条件；做完后确认结果</td><td>脚本跑验收命令</td></tr>
+<tr><td><code>fix</code> 修复</td><td>需要定位根因的缺陷</td><td>clarify → work → accept → archive</td><td>是</td><td>澄清结束确认复现、根因、回归测试；做完后；归档时</td><td>验收命令 + 回归测试先红后绿</td></tr>
+<tr><td><code>full</code> 完整</td><td>功能开发、多文件改动、拿不准的情况</td><td>五个阶段</td><td>是</td><td>澄清结束确认需求和验收标准；计划结束确认方案和排期；做完后；归档时</td><td>验收命令 + 一次独立审查</td></tr>
+</table>
+<ul>
+<li>模式由 AI 选，拿不准时问你；选定的模式显示在状态行，你随时能改。 <span class="ref">C-014</span></li>
+<li>中途只能升级（讨论 → 快速 → 修复 → 完整），需要你同意；建了任务就不能降级。fix 找到根因后发现改动很大，升级为 full。 <span class="ref">C-013</span><span class="ref">C-015</span></li>
+<li>不建任务的模式也记状态，放在 <code>~/.fstar/runtime/projects/&lt;编号&gt;/mode.json</code>，不绑定会话 ID，<code>/clear</code> 后还在。 <span class="ref">C-047</span><span class="ref">C-076</span></li>
+<li>模式和阶段用英文标识，状态摘要跟随你的语言。 <span class="ref">C-050</span><span class="ref">C-051</span></li>
+</ul>
+
+<h2 id="task">5. 任务结构</h2>
+<h3>一个分支一个需求</h3>
+<p>不新增"需求"这个概念：<b>顶层任务就是需求</b>，一个功能分支（或一个 worktree）对应一个顶层任务；同一分支上的工作都归到它下面。建任务时脚本检查当前分支，已经有进行中的顶层任务，就提议作为它的子任务。main / master 上不按分支归并。 <span class="ref">C-122</span><span class="ref">C-123</span><span class="ref">C-124</span></p>
+<pre><code>.fstar/tasks/refund/              顶层任务 = 一个需求 = 一个功能分支
+├── task.json                     状态，只由脚本写
+├── prd.md                        需求 · 验收标准 · 执行记录
+├── design.md                     技术方案（按需）
+├── plan.md                       排期表（按需）
+└── subtasks/                     父子关系只看目录，只有一层
+    ├── api-refund/               能单独验收的交付物（full）
+    │   ├── task.json
+    │   └── prd.md
+    └── qa-amount-rounding/       修复子任务（fix，验收阶段建）
+        ├── task.json
+        └── prd.md</code></pre>
+
+<h3>每个文件的定位</h3>
+<table>
+<tr><th>文件</th><th>回答什么</th><th>内容</th><th>谁写</th><th>何时你确认</th></tr>
+<tr><td><code>task.json</code></td><td>现在到哪了</td><td>模式、阶段、确认记录、验收结果、任务项进度</td><td>只有脚本</td><td>不需要</td></tr>
+<tr><td><code>prd.md</code></td><td>做什么、做到什么程度</td><td>需求、验收标准、执行记录（执行中随时追加，不参与确认）</td><td>AI</td><td>离开澄清时</td></tr>
+<tr><td><code>design.md</code></td><td>怎么做</td><td>技术方案、关键决定、对现有代码的影响</td><td>AI，按需</td><td>离开计划时</td></tr>
+<tr><td><code>plan.md</code></td><td>分几块、谁做、先后顺序</td><td>排期表</td><td>AI，按需</td><td>离开计划时</td></tr>
+</table>
+<p class="dim">取消：<code>clarify.md</code>（对话就是讨论记录）、<code>criteria.md</code>（并入 prd.md）、<code>checks/</code>、<code>research.md</code>、<code>walkthrough.md</code>（改动看 git，结果在 task.json，发现的情况写进执行记录）。 <span class="ref">C-028</span><span class="ref">C-032</span></p>
+
+<h3>plan.md：排期表</h3>
+<pre><code>| 编号 | 类型   | 内容     | 并行 | 覆盖验收标准 | 文件范围                 | 依赖       | 接口（可选）       |
+|------|--------|----------|------|--------------|--------------------------|------------|--------------------|
+| T001 | 任务项 | 退款表   |      | A-001        | api/db/**                | —          | 产出：refund 表    |
+| T002 | 任务项 | 退款接口 | P    | A-001, A-002 | api/src/refund/**        | T001       | 产出：POST /refund |
+| T003 | 任务项 | 退款页面 | P    | A-003        | web/src/pages/refund/**  | T001       | 用到：POST /refund |
+| T004 | 子任务 | 对账报表 |      | A-004        | report/**                | T002       |                    |</code></pre>
+<ul>
+<li>标 P 的任务项各派一个 <code>fstar-implement</code> 并行做，它只能改"文件范围"里的文件，越界由 <code>pre-tool</code> 拒绝。 <span class="ref">C-135</span></li>
+<li>"接口"一列只在并行时填，让各个子 agent 知道相邻任务的函数名和类型（借鉴 Superpowers）。</li>
+<li>类型为"子任务"的行，离开计划时由脚本建成目录。 <span class="ref">C-138</span></li>
+</ul>
+
+<h3>三种工作单元</h3>
+<table>
+<tr><th></th><th>任务项</th><th>能单独验收的子任务</th><th>修复子任务</th></tr>
+<tr><td>是什么</td><td>plan.md 里的一行</td><td>一个目录</td><td>一个目录</td></tr>
+<tr><td>何时产生</td><td>写计划时</td><td>离开计划时，脚本按 plan.md 建</td><td>验收阶段发现缺陷时</td></tr>
+<tr><td>模式</td><td>—</td><td><code>full</code>，从 clarify 开始</td><td><code>fix</code>：clarify → work → accept</td></tr>
+<tr><td>文件</td><td>无，进度记在父任务 task.json</td><td>task.json + prd.md（自己的需求和验收标准）</td><td>task.json + prd.md（问题、复现、根因、回归测试）</td></tr>
+<tr><td>你确认</td><td>确认计划时一并确认</td><td>确认它的验收标准</td><td>澄清结束、做完后</td></tr>
+<tr><td>对父任务</td><td>—</td><td>父任务 prd.md 只保留跨子任务的整体验收标准</td><td>不改父任务需求，完成时在父任务执行记录追加一行</td></tr>
+</table>
+<p class="dim">依据 <span class="ref">C-127</span><span class="ref">C-132</span><span class="ref">C-133</span><span class="ref">C-134</span><span class="ref">C-139</span>。父任务显示自己的阶段，状态行另外显示子任务进度。 <span class="ref">C-128</span></p>
+
+<h3>发现问题时怎么办</h3>
+<table>
+<tr><th>情况</th><th>处理</th></tr>
+<tr><td>执行阶段发现缺陷</td><td>直接在父任务里修，不建子任务 <span class="ref">C-120</span></td></tr>
+<tr><td>验收阶段发现缺陷（你自验或 QA 提的）</td><td>建修复子任务，父任务停在验收，不退回 <span class="ref">C-130</span></td></tr>
+<tr><td>任何阶段发现需求变动</td><td>父任务退回澄清，修改需求和验收标准，原确认作废，重新确认后再执行和验收；修复中发现是需求问题，也改按这条处理 <span class="ref">C-131</span></td></tr>
+<tr><td>同一分支上随需求一起上的新需求</td><td>作为子任务放进原任务 <span class="ref">C-125</span></td></tr>
+<tr><td>不同分支上的新需求</td><td>建新的顶层任务，用 origin 关联 <span class="ref">C-125</span></td></tr>
+<tr><td>归档后才发现</td><td>建新任务，用 origin 关联，已归档的任务保持只读 <span class="ref">C-120</span></td></tr>
+</table>
+<p class="dim">分类由 AI 先提出，你确认后再动手。 <span class="ref">C-121</span></p>
+
+<h3>跨仓库与 worktree</h3>
+<ul>
+<li><b>一个任务管多个仓库</b>：主项目任务的 task.json 声明 <code>repos</code>（名称、路径、分支）；只有一份 prd.md 和 plan.md；验收命令注明在哪个仓库执行；离开执行时逐个仓库检查 <code>git status</code>；一次验收覆盖全部。 <span class="ref">C-112</span></li>
+<li><b>从子项目进入</b>：在子项目开会话时，hook 查用户级登记表找到对应任务，注入它的状态；AI 先问一句"是否在处理这个任务"，是就记到主任务上。 <span class="ref">C-115</span></li>
+<li><b>worktree</b>：fstar 核心只管 git worktree：所有 worktree 共享主仓库的数据根，一个 worktree 对应一个任务。不依赖 Herdr；Herdr 是独立的可选插件。 <span class="ref">C-109</span><span class="ref">C-113</span></li>
+</ul>
+
+<h3>task.json 字段</h3>
+<pre><code>{
+  "id": "…", "name": "refund", "title": "退款流程",
+  "mode": "full", "phase": "work", "category": "payment",
+  "createdAt": "…", "completedAt": null, "archivedAt": null,
+  "git":   { "branch": "feat/refund", "base": "main", "worktree": "…", "commit": "…" },
+  "repos": [ { "name": "web", "path": "…", "branch": "feat/refund" } ],
+  "origin": null,
+  "confirmations": [ { "item": "criteria", "quote": "可以", "at": "…", "fingerprint": "…" } ],
+  "verify": { "at": "…", "results": [ { "id": "A-001", "repo": "api", "exit": 0 } ] },
+  "review": null,
+  "agents": [ { "role": "fstar-check", "at": "…", "summary": "…" } ],
+  "events": [ { "type": "phase", "from": "plan", "to": "work", "at": "…" } ],
+  "dropped": null
+}</code></pre>
+<p class="dim">子任务不记 git，继承父任务的分支；任务项进度也记在这里。 <span class="ref">C-126</span><span class="ref">C-127</span><span class="ref">C-133</span></p>
+
+<h2 id="verify">6. 验证</h2>
+<p>每条验收标准写成<b>一句结果 + 一条命令</b>。脚本执行命令，退出码为 0 就算通过，和项目用什么语言无关；没法写成命令的，标"由你判断"，验收时在对话里列给你。 <span class="ref">C-020</span></p>
+<pre><code>## 验收标准
+- A-001 退款金额按分取整      →  api: mvn -q test -Dtest=RefundAmountTest
+- A-002 重复提交只退一次      →  api: mvn -q test -Dtest=RefundIdempotentTest
+- A-003 退款页提示文字清楚    →  由你判断</code></pre>
+<ul>
+<li>验收标准和命令在澄清结束时由你确认；脚本记下当时的指纹，之后命令或测试被改，确认自动失效。 <span class="ref">C-018</span><span class="ref">C-020</span></li>
+<li>full 模式在最后做一次独立审查：看 diff 是否符合需求、有没有多改、测试有没有被削弱；机械问题可以直接修，设计问题只报告；审查后脚本重跑验收命令。 <span class="ref">C-021</span><span class="ref">C-024</span></li>
+<li>fix 模式的回归测试由脚本跑先红后绿：撤掉修复必须失败，恢复修复必须通过。 <span class="ref">C-023</span></li>
+<li>只保留最后一次命令结果和审查结论，不再写每轮检查报告。 <span class="ref">C-022</span></li>
+<li>项目级出口检查：在项目配置里给某个阶段加检查命令（比如离开执行前必须过代码规范检查），对项目内所有任务生效。 <span class="ref">C-063</span></li>
+</ul>
+
+<h2 id="control">7. 控制机制</h2>
+<h3>5 个 hook</h3>
+<table>
+<tr><th>hook</th><th>宿主事件</th><th>做什么</th></tr>
+<tr><td><code>session-context</code></td><td>SessionStart（startup / resume / clear / compact）</td><td>注入完整状态块；显示 Loaded</td></tr>
+<tr><td><code>prompt-context</code></td><td>UserPromptSubmit</td><td>每轮注入一行；阶段刚切换时注入完整块</td></tr>
+<tr><td><code>pre-tool</code></td><td>PreToolUse</td><td>按阶段拦截改文件和派发；派发前检查内存、只注入挂给该 agent 的规则；子 agent 越出任务项文件范围时拒绝；统计用了哪些 skill、规则、agent</td></tr>
+<tr><td><code>worker-result</code></td><td>SubagentStop</td><td>收下子 agent 的结果，记进 task.json</td></tr>
+<tr><td><code>turn-end</code></td><td>Stop</td><td>显示真实状态和本轮 Used；不拦截 AI 结束回合</td></tr>
+</table>
+<p class="dim">删除 doc-change；确认失效改为离开阶段时比对指纹。 <span class="ref">C-035</span><span class="ref">C-043</span></p>
+
+<h3>拦截</h3>
+<ul>
+<li>还没选模式时，拒绝 Edit / Write。</li>
+<li>澄清和计划阶段，拒绝修改任务目录以外的文件，也拒绝派发实施。</li>
+<li>用 Bash 写文件 hook 识别不了，离开这两个阶段时用 <code>git status</code> 补查。 <span class="ref">C-040</span></li>
+<li>没初始化 fstar 的项目一律放行：不要求选模式、不拦截、不注入；最多提示一次是否初始化。 <span class="ref">C-146</span></li>
+</ul>
+
+<h3>注入格式</h3>
+<pre><code>&lt;fstar-state mode="full" phase="work" task="refund"&gt;
+status: 验收 4/5 通过
+allowed: 改代码、派发实施、跑验证
+exit: 全部验收命令通过 + 审查结论，之后列提交计划等你确认
+next: 重跑 A-005 对应的测试
+&lt;/fstar-state&gt;</code></pre>
+<ul>
+<li>会话开始和阶段切换时注入完整块；普通每轮只注入一行，只给模型看。 <span class="ref">C-042</span><span class="ref">C-144</span></li>
+<li>"下一步"由脚本根据状态算出来，不让 AI 自己写。</li>
+<li>只装当下要用的内容；超出预算时，降级为"路径 + 描述"，并在状态行提示。 <span class="ref">C-144</span></li>
+</ul>
+
+<h3>你看到的状态行</h3>
+<pre><code>⏺ fstar · full · clarify · 议题 5/8
+⏺ fstar · full · work · 子任务 2/3
+⏺ fstar · full · work · 验收 4/5，改动后未重跑
+⏺ fstar · full · accept · 修复 1/2 未完成
+⏺ fstar · quick · clarify · 待你确认目标
+⏺ fstar · full · clarify · 已拦截修改 src/x.py
+⏺ fstar · 未选模式
+⏺ fstar · 降级：hook 未生效，仅命令行可用
+
+⏺ fstar · Loaded:
+  - 规则（全文）：tool-selection、workspace-topology
+  - 规则（索引）：8 条
+  - 知识（索引）：3 篇
+  - 插件：codegraph
+⏺ fstar · Used:
+  - skill：fstar-clarify
+  - 规则：tool-selection
+  - agent：fstar-research</code></pre>
+<ul>
+<li>格式 <code>⏺ fstar · &lt;模式&gt; · &lt;阶段&gt; · &lt;摘要&gt;</code>；摘要由脚本算出，不超过 20 字，只说卡在哪、差什么；不显示分支和路径。 <span class="ref">C-044</span><span class="ref">C-052</span></li>
+<li>只在状态变化时出现。Used 只在这一轮用到时显示，名称和数量由脚本统计。 <span class="ref">C-106</span></li>
+<li>多行还是压成一行，按实测结果定。 <span class="ref">C-108</span></li>
+</ul>
+
+<h3>资源安全（常驻，所有模式生效）</h3>
+<ul>
+<li>派发前检查可用内存：低于总内存的 15% 时拒绝派发，最低按 2GB 计算。不限制同时运行的子 agent 数量。 <span class="ref">C-036</span><span class="ref">C-041</span></li>
+<li>子 agent 不能再派子 agent：安装时经你同意，设置宿主开关 <code>CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1</code>。 <span class="ref">C-145</span></li>
+<li>验收命令带超时，超时按失败处理。 <span class="ref">C-036</span><span class="ref">C-049</span></li>
+</ul>
+
+<h3>异常时</h3>
+<table>
+<tr><th>情况</th><th>处理</th></tr>
+<tr><td>同一条验收标准连续两次没有进展</td><td>状态行提示，由你决定是否退回</td></tr>
+<tr><td>状态文件损坏</td><td>报明确错误，不自动修复，用 <code>fstar doctor</code> 诊断</td></tr>
+<tr><td>hook 没装或执行失败</td><td>降级为只用命令行，并明确告诉你</td></tr>
+<tr><td>宿主不支持某个 hook</td><td>只降级那一块，其余照常</td></tr>
+</table>
+<p class="dim"><span class="ref">C-049</span></p>
+
+<div class="note"><b>承认的限制</b>：脚本分辨不出 AI 编造的"你的原话"，只能记录原话、时间和指纹以便事后核对（<span class="ref">C-048</span>）；skill 是否加载由宿主决定，fstar 拦不住，靠改文件的拦截兜底（<span class="ref">C-060</span>）；内容写得好不好，脚本管不了，靠审查和你的确认。</div>
+
+<h2 id="addons">8. 附属能力</h2>
+<h3>3 个角色（子 agent）</h3>
+<table>
+<tr><th>角色</th><th>做什么</th><th>挂在阶段</th><th>能否改代码</th></tr>
+<tr><td><code>fstar-research</code></td><td>后台调研；网页用宿主的 WebFetch / WebSearch，浏览器走插件；每条事实标注证据等级</td><td>clarify、plan</td><td>否，只能写任务目录 <span class="ref">C-058</span></td></tr>
+<tr><td><code>fstar-check</code></td><td>full 模式最后一次独立审查</td><td>work</td><td>只修机械问题 <span class="ref">C-024</span></td></tr>
+<tr><td><code>fstar-implement</code></td><td>只用于大任务的并行实施</td><td>work</td><td>是，限定在任务项的文件范围内</td></tr>
+</table>
+<ul>
+<li>写文档、建任务、切阶段、记录确认这类几秒钟的事，主 agent 直接做；调研、并行实施、最终审查这类耗时长的才放后台。 <span class="ref">C-055</span></li>
+<li>quick、fix 和不需要并行的 full 任务，代码由主 agent 直接写。 <span class="ref">C-054</span></li>
+</ul>
+
+<h3>6 个技能</h3>
+<table>
+<tr><th>技能</th><th>管什么</th></tr>
+<tr><td><code>fstar-clarify</code></td><td>怎么讨论、怎么写 prd.md 和验收标准；包括澄清阶段的体验规则（见下） <span class="ref">C-077</span></td></tr>
+<tr><td><code>fstar-plan</code></td><td>怎么写 design.md、plan.md 排期表</td></tr>
+<tr><td><code>fstar-work</code></td><td>实施、跑验收、最终审查、提交计划；fix 的先红后绿</td></tr>
+<tr><td><code>fstar-archive</code></td><td>归档、提炼知识候选和能力</td></tr>
+<tr><td><code>fstar-create</code></td><td>引导你制作规则、skill、agent、插件 <span class="ref">C-068</span><span class="ref">C-070</span></td></tr>
+<tr><td><code>fstar-bug</code></td><td>给 fstar 写 bug 报告 <span class="ref">C-114</span></td></tr>
+</table>
+<p class="dim">原 init、help、continue 改为命令、手册和注入；debug、execute、check 并入 fstar-work；learn 并入 fstar-archive。每个技能不超过 3KB。 <span class="ref">C-057</span></p>
+
+<h3>澄清阶段的体验规则</h3>
+<ol>
+<li>话题多时先定议程，按依赖排序，你确认后逐个讨论；中途冒出来的后续话题记进对应议题，不展开。</li>
+<li>每轮最多给 3 到 4 个要你定的点，每个附推荐答案。</li>
+<li>代码、文档、成熟工作流能回答的，AI 先自己查；对比业界做法要注明出处。</li>
+<li>你提问时先回答，再推进。</li>
+<li>每个议题收尾给结论，你确认才算定；要推翻必须明确指出，回到原议题改。</li>
+<li>离开澄清前列出"已确认"和"待定"两份清单。</li>
+</ol>
+<p class="dim">议程用命令记录，状态行显示进度。 <span class="ref">C-077</span><span class="ref">C-079</span></p>
+
+<h3>挂载到阶段</h3>
+<pre><code>---
+name: db-checker
+description: 校验数据库表结构和数据
+fstar-phases: work
+---</code></pre>
+<ul>
+<li>能力文件开头写 <code>fstar-phases</code>；宿主不认识这个字段，会直接忽略。 <span class="ref">C-060</span></li>
+<li>挂了的能力只在对应阶段提示、允许派发；不挂的 fstar 不提示也不限制。会改文件的 agent 建议挂，只读的不必挂。无论挂没挂，澄清和计划阶段改产品代码一律被拦。 <span class="ref">C-061</span></li>
+<li>能力放在宿主自己的项目级或用户级目录（如 <code>.claude/agents/</code>、<code>~/.claude/agents/</code>），fstar 不另建目录。 <span class="ref">C-062</span></li>
+</ul>
+
+<h3>插件：把外部工具接到阶段上</h3>
+<pre><code>~/.fstar/plugins/codegraph/       项目级插件放在 &lt;数据根&gt;/plugins/
+├── PLUGIN.md     开头配置：name · description · detect · phases；正文按阶段分节
+├── scripts/      可选：以独立进程运行；首次启用由你确认并记指纹
+├── skills/       可选：安装时复制到宿主目录
+└── agents/       可选：同上</code></pre>
+<ul>
+<li>插件做三件事：只读检测工具装没装；按阶段在注入里加一行使用提示；可选地提供验收或出口检查用的命令。插件本身不干活。 <span class="ref">C-064</span></li>
+<li>只列出检测到已安装、且挂在当前阶段的插件，进入某阶段只注入对应的那一节。 <span class="ref">C-066</span></li>
+<li>用户插件可以带脚本，但 fstar 不导入插件代码，脚本改了要重新确认；运行加超时，失败就降级。 <span class="ref">C-067</span></li>
+</ul>
+
+<h3>扩展口</h3>
+<table>
+<tr><th>你想加什么</th><th>怎么加</th></tr>
+<tr><td>skill / agent</td><td>放进宿主目录，需要时写 <code>fstar-phases</code>；或者让 <code>fstar-create</code> 引导你做</td></tr>
+<tr><td>某阶段必过的检查</td><td>写进项目配置的出口检查 <span class="ref">C-063</span></td></tr>
+<tr><td>外部工具</td><td>做成插件 <span class="ref">C-064</span></td></tr>
+<tr><td>长期反复做的事</td><td>归档时 fstar 提议生成 skill 或 agent，或你随时用 <code>fstar-create</code> 发起 <span class="ref">C-069</span><span class="ref">C-095</span></td></tr>
+</table>
+
+<h3>给 AI 的说明</h3>
+<p>fstar 出一份操作手册（命令、阶段、规则写法、字段含义），随安装放在 <code>~/.fstar/</code>；命令部分从 CLI 自动生成，测试保证和实际命令一致。<code>CLAUDE.md</code> / <code>AGENTS.md</code> 只放一个固定长度的受管块，写手册目录和路径： <span class="ref">C-072</span><span class="ref">C-073</span><span class="ref">C-105</span><span class="ref">C-107</span></p>
+<pre><code>&lt;!-- fstar:begin --&gt;
+使用 fstar 工作流。阶段由 `fstar` 命令推进，当前状态用 `fstar state show` 查看。
+规则与知识在 ~/.fstar/（rules/、knowledge/），操作手册见 ~/.fstar/manual/。
+如果会话开始时没有看到 &lt;fstar-state&gt;，说明 hook 未生效，请告诉用户。
+&lt;!-- fstar:end --&gt;</code></pre>
+<p class="dim">块外的内容 fstar 不动；卸载时只删块内。现有经 Magpie 共享指令写入的那段 fstar 说明，换成这个块。手册路径以实现为准。 <span class="ref">C-074</span></p>
+
+<h3>给 fstar 提 bug</h3>
+<ul>
+<li><code>fstar bug</code> 收集环境信息（版本、doctor 结果、当前模式与阶段、最近的 hook 输出和报错），自动去掉用户名、密钥、内部路径。</li>
+<li><code>fstar-bug</code> 在对话里问清：做了什么、期望什么、实际发生了什么，写成报告，草稿存在 <code>~/.fstar/inbox/bugs/</code>。</li>
+<li>本机 <code>gh</code> 能用时，你确认后直接提交；不能用时给出报告文件和预填好的 GitHub 新建 issue 链接，你在浏览器里提。 <span class="ref">C-114</span><span class="ref">C-116</span></li>
+</ul>
+
+<h2 id="knowledge">9. 知识沉淀</h2>
+<h3>用户库</h3>
+<pre><code>~/.fstar/                  一个 Obsidian 库，也是一个可以整体迁移的包
+├── rules/                 短约束，一两句话，按 trigger 加载
+├── knowledge/             较长的知识，默认 trigger: auto
+├── inbox/                 候选：&lt;项目&gt;.md、_all.md、bugs/
+├── plugins/               用户级插件
+├── index.md               总索引
+└── runtime/               本机运行状态，不属于库，不导出
+
+项目级：&lt;数据根&gt;/rules/（项目专属规则）、&lt;数据根&gt;/specs/（项目知识）</code></pre>
+<ul>
+<li>fstar 只保留规则和知识；记忆用当前宿主自带的记忆能力。 <span class="ref">C-082</span></li>
+<li>规则和知识放在同一个库、分两个文件夹，格式统一，改 trigger 就能互相升级。 <span class="ref">C-086</span></li>
+<li>支持 Obsidian 的 <code>[[双链]]</code>；索引里记录"名字 → 路径"，让 AI 能顺着链接找到文件。 <span class="ref">C-087</span></li>
+<li>语言跟随你的语言：配置里只有一个 <code>language</code> 字段，init 时按系统语言给默认值、请你确认。 <span class="ref">C-083</span><span class="ref">C-148</span></li>
+</ul>
+
+<h3>规则长什么样</h3>
+<pre><code>---
+trigger: path                     # always | auto | path | manual
+description: 改 Java 文件时遵守的编码约束
+paths: "**/*.java"
+phases: work
+agents: fstar-implement, fstar-check
+source: "你的原话……"
+---
+正文：一两句话的约束，写成"做什么 / 不做什么"。</code></pre>
+<table>
+<tr><th>trigger</th><th>怎么加载</th><th>谁判断</th></tr>
+<tr><td><code>always</code></td><td>会话开始注入全文</td><td>脚本</td></tr>
+<tr><td><code>auto</code></td><td>只注入描述，任务匹配时 AI 再读全文</td><td>AI 按描述判断</td></tr>
+<tr><td><code>path</code></td><td>操作匹配 <code>paths</code> 的文件时注入</td><td>脚本</td></tr>
+<tr><td><code>manual</code></td><td>不自动加载，只在你点名时用</td><td>—</td></tr>
+</table>
+<p class="dim"><code>phases</code>、<code>agents</code> 由脚本比对当前阶段和派发的 agent；没写的字段表示不限制。写入时脚本校验字段，不合法就拒绝并说明原因，不悄悄丢弃。 <span class="ref">C-085</span><span class="ref">C-092</span><span class="ref">C-096</span></p>
+
+<h3>放在哪一级</h3>
+<table>
+<tr><th>规则管的范围</th><th>放在哪</th></tr>
+<tr><td>只对某个项目</td><td>项目级 <code>rules/</code></td></tr>
+<tr><td>对某种编程语言</td><td>用户级，用 <code>paths</code> 限定文件类型</td></tr>
+<tr><td>对所有项目</td><td>用户级，不加限定</td></tr>
+<tr><td>较长的语言规范</td><td>做成 skill</td></tr>
+</table>
+<p class="dim">默认放项目级；你说过"所有项目"，或者同一条候选在两个以上项目出现过，才提议放用户级；拿不准就问你。 <span class="ref">C-091</span><span class="ref">C-094</span></p>
+
+<h3>怎么沉淀：两步</h3>
+<div class="grid g2">
+<div class="card"><h4>① 对话中只记候选</h4><p>只在你明确表达长期意图（"以后都这样""所有项目都要"），或纠正 AI 时，由主 agent 用 <code>fstar note</code> 记一行：日期、任务、你的原话、当时在做什么。几秒完成，不打断对话，不派子 agent。不确定就不记。 <span class="ref">C-093</span><span class="ref">C-097</span></p></div>
+<div class="card"><h4>② 归档时统一提炼</h4><p>AI 看着完整的任务内容，给每条候选出提案：做成哪种、放哪一级、trigger、正文。优先更新已有条目。你在对话里一次确认整批，可以逐条改、删、跳过。 <span class="ref">C-093</span><span class="ref">C-100</span></p></div>
+</div>
+<pre><code>本次归档提炼 3 条：
+1. [新建·项目规则] 改 src/ 后必须运行 node scripts/build-package.cjs
+   trigger: path · paths: src/**
+   来源："改动 src/ 或 resources/ 后要重新生成资源清单"
+2. [更新·用户规则 tool-selection] 增加：数据库查询优先用 DBX
+   来源：任务 xxx 中你的纠正
+3. [跳过] "这次先不发版"：只针对这次任务，不长期适用
+回复：全部同意 / 改第 N 条 / 删第 N 条</code></pre>
+
+<h3>质量门</h3>
+<table>
+<tr><th>由脚本检查（不过就拒绝写入）</th><th>由 AI 在提案里说明、你来判断</th></tr>
+<tr><td>
+<ul>
+<li>字段合法</li>
+<li>有来源：你的原话或具体任务记录</li>
+<li>长度：规则正文 ≤ 500 字符，描述 ≤ 200 字符，知识单篇 ≤ 8KB</li>
+<li>不和已有条目重复</li>
+<li>always 规则合计不超过注入预算</li>
+</ul></td><td>
+<ul>
+<li>能执行：写成做什么 / 不做什么</li>
+<li>描述写清什么情况下用</li>
+<li>和已有规则冲突时列出两条原文，由你选</li>
+<li>说明为什么放这一级</li>
+</ul></td></tr>
+</table>
+<p class="dim"><span class="ref">C-098</span><span class="ref">C-099</span><span class="ref">C-100</span></p>
+
+<h3>提炼 skill 和 agent</h3>
+<ul>
+<li>建任务时 AI 打一个类别标签；同类任务归档满 3 次、并且没有现成能力覆盖时，AI 读这几个任务，判断有没有共同流程，再提议生成。 <span class="ref">C-095</span></li>
+<li>依据实际记录：同类任务的 prd.md 和 plan.md、通过的验收命令、你的纠正、git 改动的文件。</li>
+<li>默认做成 skill；需要隔离上下文、限制工具或并行时，才做成 agent。</li>
+<li><code>pre-tool</code> 统计每个能力的使用次数，长期不用的在归档时提议停用。</li>
+<li>分类标准：一两句话、随时要遵守的是规则；需要时查阅、没有固定步骤的是知识；遇到某类事要按顺序做几步、有固定产出的是 skill。 <span class="ref">C-104</span></li>
+</ul>
+
+<h3>换机器</h3>
+<table>
+<tr><th>命令</th><th>作用</th></tr>
+<tr><td><code>fstar export &lt;文件&gt;</code></td><td>把用户库打包成压缩包，不含 runtime/</td></tr>
+<tr><td><code>fstar import &lt;压缩包或仓库地址&gt;</code></td><td>导入到新机器；和本机已有文件冲突时列出来由你决定，不直接覆盖</td></tr>
+<tr><td><code>fstar sync</code></td><td>用户库是 git 仓库时，推送或拉取同步</td></tr>
+</table>
+<p class="dim"><code>sync</code> 默认要求私有仓库、默认排除 <code>inbox/</code>，首次同步前列出要同步的文件。 <span class="ref">C-088</span><span class="ref">C-090</span><span class="ref">C-151</span></p>
+
+<h2 id="storage">10. 存放位置</h2>
+<table>
+<tr><th>存放模式</th><th>项目数据放在</th><th>进不进 git</th></tr>
+<tr><td><code>project-shared</code>（默认）</td><td>项目里的 <code>.fstar/</code></td><td>随仓库提交</td></tr>
+<tr><td><code>project-local</code></td><td>项目里的 <code>.fstar/</code></td><td>不提交，写进 <code>.git/info/exclude</code></td></tr>
+<tr><td><code>user-directory</code></td><td><code>~/.fstar/projects/&lt;uuid&gt;-&lt;名字&gt;/</code></td><td>仓库里只留一个指针文件</td></tr>
+</table>
+<p>规则只有一条：<b>项目数据放数据根目录，本机运行状态放 <code>~/.fstar/runtime/</code></b>。 <span class="ref">C-075</span><span class="ref">C-076</span></p>
+<table>
+<tr><th>内容</th><th>属于</th><th>位置</th></tr>
+<tr><td>任务、prd.md、plan.md</td><td>项目数据</td><td><code>&lt;数据根&gt;/tasks/</code></td></tr>
+<tr><td>项目规则、项目知识</td><td>项目数据</td><td><code>&lt;数据根&gt;/rules/</code>、<code>specs/</code></td></tr>
+<tr><td>项目级插件、出口检查配置</td><td>项目数据</td><td><code>&lt;数据根&gt;/plugins/</code>、<code>config.yaml</code></td></tr>
+<tr><td>会话指针、锁、写入中间状态、不建任务时的 mode.json、跨仓库登记表</td><td>本机运行状态</td><td><code>~/.fstar/runtime/projects/&lt;编号&gt;/</code></td></tr>
+</table>
+
+<h2 id="commands">11. 命令</h2>
+<table>
+<tr><th>分组</th><th>命令</th></tr>
+<tr><td>工作流</td><td><code>mode</code> 记录模式 · <code>confirm</code> 记录你的确认 · <code>next</code> 进入下一阶段（先跑出口检查） · <code>return</code> 退回 · <code>verify</code> 跑全部验收命令 · <code>accept</code> 验收 · <code>task</code> 建任务、定位任务 · <code>state</code> 查看状态 · <code>drop</code> 丢弃 · <code>archive</code> 归档</td></tr>
+<tr><td>知识</td><td><code>note</code> 记候选 · <code>export</code> · <code>import</code> · <code>sync</code></td></tr>
+<tr><td>安装维护</td><td><code>init</code> · <code>install</code> · <code>update</code> · <code>uninstall</code> · <code>doctor</code> · <code>migrate</code> · <code>rebind</code> · <code>hook</code></td></tr>
+<tr><td>其他</td><td><code>bug</code> 提 bug · <code>agenda</code> 维护议程</td></tr>
+</table>
+<p class="dim">所有 fstar 命令由 AI 自己运行，你只在对话里看到自然语言。 <span class="ref">C-048</span><span class="ref">C-147</span></p>
+
+<h2 id="removed">12. 删除、简化与保留</h2>
+<div class="grid g3">
+<div class="card"><h4><span class="tag bad">删除</span></h4>
+<ul>
+<li>扩展包与授权（extension、grants）</li>
+<li>租约 lease</li>
+<li>doc-edit、editor 防覆盖、doc-change hook</li>
+<li>交付物登记 deliverables</li>
+<li>schema、review、correction、acceptance 命令</li>
+<li>统一验收 accept_unified、跨项目主子任务</li>
+<li>clarify.md、criteria.md、checks/、research.md、walkthrough.md</li>
+<li>fstar 自己的记忆类型</li>
+<li>角色 steward、editor、learn</li>
+<li>本仓库 13 篇空模板规范</li>
+</ul></div>
+<div class="card"><h4><span class="tag warn">简化</span></h4>
+<ul>
+<li>证据 → 只记 verify 结果和确认指纹</li>
+<li>派发记账 → 只记派了谁、结果摘要</li>
+<li>事件日志 → 只记阶段切换、确认、退回、验收</li>
+<li>知识代码（3,214 行）→ 按新格式重写</li>
+<li>resource-* 四个命令 → 并入 install / update / doctor</li>
+<li>技能 10 个 → 6 个</li>
+</ul></div>
+<div class="card"><h4><span class="tag ok">保留</span></h4>
+<ul>
+<li>worktree 共享数据根</li>
+<li>三种存放模式与 rebind</li>
+<li>分支绑定（补一条改绑命令）</li>
+<li>origin 后续任务关联</li>
+<li><code>task locate</code> 按分支找任务</li>
+<li>migrate 的快照与回滚</li>
+</ul></div>
+</div>
+<p class="dim"><span class="ref">C-056</span><span class="ref">C-057</span><span class="ref">C-101</span><span class="ref">C-109</span><span class="ref">C-110</span><span class="ref">C-118</span></p>
+
+<h2 id="release">13. 迁移与发版</h2>
+<table>
+<tr><th>对象</th><th>做法</th></tr>
+<tr><td>项目数据</td><td>新 task.json 定为数据模式 2，用 <code>fstar migrate --to-schema 2</code> 迁移，保留快照，可回滚。已归档任务不迁移，新内核只读名称、标题、分支、日期。升级前先用 0.14 归档已完成的两个旧任务 <span class="ref">C-140</span></td></tr>
+<tr><td>用户级</td><td><code>fstar update</code> 先预览、你确认后迁移；只删 fstar 装的、没被改过的旧角色和技能；用户规则逐条转换、你确认；旧记忆转成 inbox 候选；全局 CLAUDE.md 只给建议 <span class="ref">C-102</span><span class="ref">C-141</span></td></tr>
+<tr><td>存量清理</td><td>项目规范按分类标准逐篇提案，你一次确认 <span class="ref">C-103</span><span class="ref">C-104</span></td></tr>
+<tr><td>测试</td><td>删除已删功能的测试，保留模块的测试保留，新功能补测试 <span class="ref">C-142</span></td></tr>
+<tr><td>发版门槛</td><td>全量回归通过，且 T-001 到 T-007 已在你本机测完、结果写回设计 <span class="ref">C-142</span></td></tr>
+<tr><td>发版</td><td>feat 分支 → 你验收 → 合入 main → <code>release/0.15.0</code> → npm 发布。推送和发布由你亲自确认并操作（需要 OTP）。另写 0.14 到 0.15 的迁移说明，含回退方式：npm 装回 0.14 + <code>fstar migrate --rollback</code> <span class="ref">C-143</span><span class="ref">C-156</span></td></tr>
+<tr><td>版本</td><td>0.15.0，作为破坏性变更在迁移说明里写明。你整体试用、测试后，准备对外宣传时再定 1.0.0 <span class="ref">C-159</span></td></tr>
+<tr><td>README</td><td>整体重写：介绍核心原则、阶段、模式、任务结构、验证、附属能力、知识沉淀、命令；新增"让 AI 安装"一节 <span class="ref">C-160</span></td></tr>
+</table>
+
+<h2 id="tests">14. 实测清单</h2>
+<p>这些设计依赖宿主的具体行为，文档里查不到，实施前要在你本机实测：</p>
+<table>
+<tr><th>编号</th><th>实测什么</th><th>影响</th></tr>
+<tr><td>T-001</td><td><code>/clear</code> 后会话 ID 是否变化</td><td>不建任务模式的状态存放</td></tr>
+<tr><td>T-002</td><td>SessionStart 和 Stop 的 <code>systemMessage</code> 是否显示给你、能否多行</td><td>状态行、Loaded / Used 的格式</td></tr>
+<tr><td>T-003</td><td>每轮注入是否会显示在会话里</td><td>每轮一行会不会刷屏</td></tr>
+<tr><td>T-004</td><td>PreToolUse 能否向主对话注入上下文</td><td><code>trigger: path</code> 的实现方式</td></tr>
+<tr><td>T-005</td><td>AI 是否会按受管块里的目录去读手册</td><td>受管块放多少内容</td></tr>
+<tr><td>T-006</td><td>Codex 的 hook 能否拒绝工具调用、有没有 Stop、有没有嵌套开关</td><td>Codex 上能保留哪些控制</td></tr>
+<tr><td>T-007</td><td>macOS 上能否可靠限制单个验收命令的内存</td><td>资源安全</td></tr>
+</table>
+
+<h2 id="gaps">15. 遗漏检查</h2>
+<p>整体回看后发现的空白和不一致，已按建议全部补上：</p>
+<table>
+<tr><th>编号</th><th>问题</th><th>结论</th><th>状态</th></tr>
+<tr><td>G-01</td><td>hook 装在用户级配置里，会在所有项目触发。没初始化 fstar 的项目里，如果也要求先选模式、拦截改文件，会影响你所有项目</td><td>未初始化的项目一律放行，不要求选模式；状态行不显示，或只提示一次是否初始化</td><td><span class="tag ok">已定</span> <span class="ref">C-146</span></td></tr>
+<tr><td>G-02</td><td>命令数对不上：C-111 写"约 15 个"，实际列了 22 个；<code>fstar bug</code> 和议程命令不在清单里</td><td>按 24 个更新清单，手册按最终清单生成</td><td><span class="tag ok">已定</span> <span class="ref">C-147</span></td></tr>
+<tr><td>G-03</td><td>状态摘要由脚本生成、跟随你的语言，但脚本怎么知道你用什么语言没定；现有配置默认交互中文、规范英文，和 C-083 冲突</td><td>配置里只留一个 <code>language</code> 字段，init 时按系统语言设默认、问你确认</td><td><span class="tag ok">已定</span> <span class="ref">C-148</span></td></tr>
+<tr><td>G-04</td><td>fstar 自带哪些插件没定</td><td>单独定：codegraph、Magpie、Herdr、DBX、ego-browser 各自是否随 fstar 发布</td><td><span class="tag ok">已定</span> <span class="ref">C-149</span></td></tr>
+<tr><td>G-05</td><td>字段名不统一：宿主文件和插件用 <code>fstar-phases</code>，规则用 <code>phases</code></td><td>fstar 自己的文件（规则、插件）用 <code>phases</code>，宿主原生文件（agent、skill）用 <code>fstar-phases</code></td><td><span class="tag ok">已定</span> <span class="ref">C-150</span></td></tr>
+<tr><td>G-06</td><td>用户库用 <code>fstar sync</code> 同步到 GitHub 时，inbox 和知识里可能有公司项目的原话和路径</td><td>默认要求私有仓库；支持排除 inbox/；首次同步前提示你</td><td><span class="tag ok">已定</span> <span class="ref">C-151</span></td></tr>
+<tr><td>G-07</td><td>现有的"拒绝方案台账"（rejected.md）在盘点里没处理</td><td>并入规则：被你否决的做法写成"不要这样做"的规则</td><td><span class="tag ok">已定</span> <span class="ref">C-152</span></td></tr>
+<tr><td>G-08</td><td>删掉租约后，同一个任务在两个会话里同时进行，没有任何提示</td><td>运行时记录"哪个会话在用这个任务"，第二个会话进入时在状态行提示</td><td><span class="tag ok">已定</span> <span class="ref">C-153</span></td></tr>
+<tr><td>G-09</td><td>能力使用次数存在哪没定</td><td>放在 <code>~/.fstar/runtime/</code></td><td><span class="tag ok">已定</span> <span class="ref">C-154</span></td></tr>
+<tr><td>G-10</td><td>quick 模式每次动手前都要确认目标，改一个错字也要一轮确认，可能偏重</td><td>实测后决定是否允许一行改动免确认</td><td><span class="tag ok">已定</span> <span class="ref">C-155</span></td></tr>
+<tr><td>G-11</td><td>新版本出问题时怎么回到 0.14 没写</td><td>迁移说明里写：npm 装回 0.14 + <code>fstar migrate --rollback</code></td><td><span class="tag ok">已定</span> <span class="ref">C-156</span></td></tr>
+<tr><td>G-12</td><td>议程存在哪、命令长什么样没定</td><td>有任务时存在 task.json，讨论模式存在 mode.json</td><td><span class="tag ok">已定</span> <span class="ref">C-157</span></td></tr>
+<tr><td>G-13</td><td>能单独验收的 full 子任务要不要走计划、能不能有自己的 plan.md</td><td>可以有自己的 plan.md，但里面只能是任务项，不能再建子任务（保持一层嵌套）</td><td><span class="tag ok">已定</span> <span class="ref">C-158</span></td></tr>
+</table>
+
+<footer>
+来源：服务器 <code>/root/workspace/fstar-workflow/.fstar/tasks/fstar-1-0-refactor/clarify.md</code>（C-001 至 C-160、T-001 至 T-007、G-01 至 G-13）。参考资料：Trellis（f089cb3）、Superpowers（22f0b46）、spec-kit（451edb8）源码；Antigravity、Claude Code、Kiro、AGENTS.md 官方文档（2026-12 读取）。
+</footer>
+</main>
+</div>
+</body>
+</html>

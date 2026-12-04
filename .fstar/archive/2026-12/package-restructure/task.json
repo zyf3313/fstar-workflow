@@ -34,7 +34,7 @@
       "task": "c693592a2d622313fce5af04d76f9556a9da41980cc54e31be65eff64fa3b43e"
     }
   },
-  "archivedAt": null,
+  "archivedAt": "2026-12-04T02:29:25.386303Z",
   "assignee": null,
   "base_branch": "origin/main",
   "blocked": null,
@@ -1047,6 +1047,53 @@
         "validates": "c693592a2d622313fce5af04d76f9556a9da41980cc54e31be65eff64fa3b43e"
       },
       "type": "accepted"
+    },
+    {
+      "at": "2026-12-04T02:29:25.386303Z",
+      "data": {
+        "archived_at": "2026-12-04T02:29:25.386303Z",
+        "operation_id": "94466729-0915-4c84-b96a-35dadd6243f1",
+        "target": ".fstar/archive/2026-12/package-restructure"
+      },
+      "id": "892246b9-ebdc-41bb-b346-6dee6cca4e10",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-12-04T02:29:25.386175Z",
+        "quote": "",
+        "reference": "plan.md S02, user approved plan 2026-12-04",
+        "scope": "archive",
+        "source_id": "plan.md S02, user approved plan 2026-12-04",
+        "type": "command",
+        "validates": "bba38772938b5535fbeb4312094f0689557a6b2d26724ba3ecaf43842b94b4ad"
+      },
+      "type": "archive_operation"
+    },
+    {
+      "at": "2026-12-04T02:29:25.396258Z",
+      "data": {
+        "operation_id": "94466729-0915-4c84-b96a-35dadd6243f1",
+        "target": ".fstar/archive/2026-12/package-restructure"
+      },
+      "id": "9b2f7c7e-6525-4efc-8b21-747bac50b58b",
+      "source": {
+        "actor": {
+          "id": "user",
+          "role": "user",
+          "session": null
+        },
+        "at": "2026-12-04T02:29:25.386175Z",
+        "quote": "",
+        "reference": "plan.md S02, user approved plan 2026-12-04",
+        "scope": "archive",
+        "source_id": "plan.md S02, user approved plan 2026-12-04",
+        "type": "command",
+        "validates": "bba38772938b5535fbeb4312094f0689557a6b2d26724ba3ecaf43842b94b4ad"
+      },
+      "type": "archived"
     }
   ],
   "evidence": [
