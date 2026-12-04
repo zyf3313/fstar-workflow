@@ -94,9 +94,14 @@ def _require_mode_state(store: TaskStore) -> dict:
     return state
 
 
-def _quick_verify_ok(record) -> bool:
+def _quick_verify_ok(record, state=None, criteria=None, project_root=None) -> bool:
+    """Passed AND still fresh: an exit-0 run over changed code does not count."""
     results = (record or {}).get("results") or []
-    return bool(results) and all(r.get("exit") == 0 for r in results)
+    if not results or any(r.get("exit") != 0 for r in results):
+        return False
+    if state is None or criteria is None or project_root is None:
+        return True
+    return bool(verify_mod.state(state, criteria, project_root=project_root).get("passed"))
 
 
 # --- workflow commands ------------------------------------------------------
@@ -130,8 +135,9 @@ def _cmd_next(args, store, service) -> dict:
     ref = _maybe_ref(args, store, service)
     if ref is not None:
         return service.next(ref, config=_config(store), inbox_open=_inbox_open(store))
-    _require_mode_state(store)
-    return modes.next_phase(store, verify_ok=_quick_verify_ok)
+    state = _require_mode_state(store)
+    return modes.next_phase(store, verify_ok=lambda record: _quick_verify_ok(
+        record, state=state, criteria=state.get("criteria") or [], project_root=store.project_root))
 
 
 def _cmd_return(args, store, service) -> dict:
@@ -178,7 +184,8 @@ def _cmd_accept(args, store, service) -> dict:
     state = _require_mode_state(store)
     confirm_mod.record(state, "accept", args.quote, confirm_mod.digest(state.get("goal") or ""))
     modes.save(store, state)
-    return modes.next_phase(store, verify_ok=_quick_verify_ok)
+    return modes.next_phase(store, verify_ok=lambda record: _quick_verify_ok(
+        record, state=state, criteria=state.get("criteria") or [], project_root=store.project_root))
 
 
 def _cmd_drop(args, store, service) -> dict:
@@ -419,10 +426,15 @@ def _cmd_init(args) -> dict:
         else Path.home() / ".fstar"
     result = project.initialize_project(target, user_home, storage=args.storage,
                                         dry_run=args.dry_run, force_separate=args.force_separate)
+    if args.dry_run:
+        return {"dry_run": True, "root": str(result.root),
+                "created": [str(x) for x in result.created],
+                "preserved": [str(x) for x in result.preserved],
+                "warnings": [w.message for w in result.warnings]}
     # Fill in the 0.15 skeleton next to whatever initialize_project kept;
     # init_skeleton never overwrites an existing file.
     store = TaskStore(target, user_home=user_home)
-    skeleton = paths.init_skeleton(store.fstar_root, store.project_id)
+    skeleton = paths.init_skeleton(store.fstar_root, store.project_id or "")
     host_memory = None
     if args.host_memory == "off":
         # A-042: only the user's explicit choice writes the host setting.

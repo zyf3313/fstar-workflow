@@ -2,7 +2,7 @@
 import sys as _sys
 from pathlib import Path as _Path
 
-__version__ = "0.15.0-dev.1"
+__version__ = "0.15.0-dev.2"
 # S15 sets the release version; --version reads this.
 CLI_VERSION = __version__
 

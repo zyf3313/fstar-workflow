@@ -38,3 +38,16 @@ class InboxTests(unittest.TestCase):
         self.assertEqual([i["text"].split("原话：")[1][:3] for i in inbox.items(self.user, project="p")], ['"二"'])
         with self.assertRaises(DomainError):
             inbox.remove(self.user, project="p", line=9)
+
+
+class GlobalInboxScopeTests(unittest.TestCase):
+    """Archive gating: another project's global candidates never block (review CONFIRMED 6)."""
+
+    def test_all_md_does_not_block_this_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inbox.add(root, quote="别的项目的话", project=None, everywhere=True, today="2026-12-04")
+            inbox.add(root, quote="本项目的话", project="proj", today="2026-12-04")
+            self.assertTrue(inbox.has_open(root, "proj"))
+            inbox.remove(root, project="proj", line=1)
+            self.assertFalse(inbox.has_open(root, "proj"))

@@ -290,8 +290,15 @@ def install(roots: Roots, *, hosts, dry_run: bool = False, nesting: bool = False
         _apply_managed(roots)
     manual = generate_manual(roots.user_home)
     result = {"installed": True, "hosts": plan["hosts"], "manual": manual}
-    if nesting:
-        result["nesting"] = "written to project config (nested agents off)"
+    if nesting and roots.project_root is not None:
+        config = roots.project_root / ".fstar" / "config.yaml"
+        try:
+            current = config.read_text(encoding="utf-8") if config.is_file() else ""
+            if "nested_agents" not in current:
+                config.write_text(current.rstrip("\n") + "\nnested_agents: \"off\"\n", encoding="utf-8")
+            result["nesting"] = "off"
+        except OSError as exc:
+            result["nesting"] = "write_failed: %s" % exc
     return result
 
 

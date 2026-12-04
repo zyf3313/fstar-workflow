@@ -1,6 +1,6 @@
 {
   "name": "fstar-workflow",
-  "version": "0.15.0-dev.1",
+  "version": "0.15.0-dev.2",
   "description": "Node launcher + Python 3.9+ stdlib kernel for the fstar personal workflow system. Package name fstar-workflow verified unregistered (2026-11-01); release readiness is decided by the owner, not by this metadata.",
   "license": "MIT",
   "engines": {
@@ -16,12 +16,10 @@
     "bin/fstar-bootstrap.py",
     "src/fstar/**/*.py",
     "src/fstar/**/*.md",
-    "integrations/**/*.py",
     "resources/**/*.md",
     "resources/**/*.yaml",
     "resources/**/*.json",
     "scripts/build-package.cjs",
-    "scripts/integrate-magpie.cjs",
     "resources/package-assets.json"
   ],
   "scripts": {
@@ -29,8 +27,8 @@
     "test:package": "node --test tests/test_package.cjs"
   },
   "fstar": {
-    "cli_version": "0.15.0-dev.1",
-    "resource_version": "13",
+    "cli_version": "0.15.0-dev.2",
+    "resource_version": "14",
     "supported_data_schemas": [
       1,
       2

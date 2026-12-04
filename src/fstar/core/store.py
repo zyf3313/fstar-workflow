@@ -904,37 +904,6 @@ class TaskStore:
         """
         return worktree_shared_main_root(self.project_root)
 
-    def project_file(self, relative: str) -> Path:
-        """Resolve a project-relative artifact path to a real file.
-
-        Paths that start with the legacy ``.fstar/`` prefix address the
-        project's own data (specs, task docs); everything else addresses the
-        repository. In user-directory mode the data root lives outside the
-        repository, so the prefix decides the root instead of the layout.
-        """
-        candidate = Path(relative)
-        if candidate.is_absolute() or ".." in candidate.parts:
-            raise DomainError("unsafe_evidence_path", "Evidence path must be project-relative",
-                              {"path": relative})
-        if candidate.parts and candidate.parts[0] == ".fstar":
-            parts = candidate.parts[1:]
-            local = self.project_root / ".fstar"
-            is_knowledge = bool(parts and parts[0] in ("index.md", "specs", "knowledge"))
-            root = local if is_knowledge and (local / ".schema-version").is_file() else self.fstar_root
-        else:
-            root = self.project_root
-            parts = candidate.parts
-        path = root.joinpath(*parts)
-        resolved = path.resolve(strict=False)
-        try:
-            resolved.relative_to(root.resolve())
-        except ValueError:
-            raise DomainError("unsafe_evidence_path", "Evidence path escapes the project",
-                              {"path": relative})
-        if path.is_symlink() or (path.exists() and resolved != path.absolute()):
-            raise DomainError("unsafe_evidence_path", "Evidence cannot follow a symbolic link",
-                              {"path": relative})
-        return path
 
     def storage_info(self) -> dict:
         """Reportable storage identity for doctor/init surfaces."""
@@ -1118,6 +1087,18 @@ class TaskStore:
         validate_task(data, subtask=is_subtask_dir(path.parent))
         return data
 
+    def project_file(self, relative: str) -> Path:
+        """Resolve a repo-relative path against the storage mode: paths under
+        .fstar/ land in the resolved data root, everything else in the repo."""
+        from .models import DomainError
+        path = Path(relative)
+        if path.is_absolute() or ".." in path.parts:
+            raise DomainError("unsafe_data_path", "Path escapes the project data root",
+                              {"path": relative})
+        if path.parts[:1] == (".fstar",):
+            return self.fstar_root / Path(*path.parts[1:])
+        return self.project_root / path
+
     def read(self, task_ref: str, *, archived: bool = False) -> dict:
         return self._read_path(self.resolve(task_ref, archived=archived) / "task.json")
 
@@ -1149,40 +1130,8 @@ class TaskStore:
         digest = hashlib.sha256(session_id.encode()).hexdigest()
         return self.project_runtime / "sessions" / (digest + ".json")
 
-    def session_grants_path(self, session_id: str) -> Path:
-        # A-009: session-only extension grants live beside the session
-        # pointer under the same hashed, project-scoped runtime slot, so a
-        # host PreToolUse hook can resolve them with the payload's
-        # session_id even when the host stripped the extensions array.
-        digest = hashlib.sha256(session_id.encode()).hexdigest()
-        return self.project_runtime / "sessions" / (digest + ".grants.json")
 
-    def set_session_grants(self, session_id: Optional[str], records: list) -> None:
-        """Persist session-only extension records for hook readback.
 
-        Written by `fstar extension enable --session <id>` on the session-only
-        path; routing context only (not a security boundary, same as the
-        records themselves). Passing an empty list writes an empty store so a
-        later disable is reflected.
-        """
-        if not session_id:
-            raise DomainError("session_required", "Storing session grants requires a session id")
-        path = self.session_grants_path(session_id)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(path, {"project": str(self.project_root), "session_id": session_id,
-                                 "extensions": records})
-
-    def read_session_grants(self, session_id: Optional[str]) -> list:
-        """Read session-only extension records; missing/unreadable → empty."""
-        if not session_id:
-            return []
-        try:
-            with self.session_grants_path(session_id).open("r", encoding="utf-8") as stream:
-                data = json.load(stream)
-        except (OSError, ValueError):
-            return []
-        records = data.get("extensions") if isinstance(data, dict) else None
-        return records if isinstance(records, list) else []
 
     def set_current(self, session_id: str, task_dir: Path, task_id: str) -> None:
         if not session_id:

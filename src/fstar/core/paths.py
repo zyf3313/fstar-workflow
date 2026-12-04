@@ -38,7 +38,7 @@ def read_schema(data_root: Path) -> Optional[int]:
         return None
 
 
-def init_skeleton(data_root: Path, project_id: str) -> list:
+def init_skeleton(data_root: Path, project_id: Optional[str]) -> list:
     """Create the directories and files init owns. Never overwrites content.
 
     Returns the paths created; existing files are skipped so a second init
@@ -60,6 +60,8 @@ def init_skeleton(data_root: Path, project_id: str) -> list:
         created.append(marker)
     config = data_root / CONFIG_NAME
     if not config.exists():
+        import uuid
+        project_id = project_id or str(uuid.uuid4())
         config.write_text("schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"%s\"\nverify_timeout: %d\n"
                           % (project_id, DEFAULT_LANGUAGE, DEFAULT_VERIFY_TIMEOUT), encoding="utf-8")
         created.append(config)

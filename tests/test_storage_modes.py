@@ -140,8 +140,8 @@ class UserDirectoryModeTests(StorageModeCase):
         self.assertTrue((store_a.fstar_root / ".schema-version").is_file())
         self.assertTrue((store_b.fstar_root / ".schema-version").is_file())
         # Neither project overwrote the other's data.
-        self.assertTrue((store_a.fstar_root / "index.md").is_file())
-        self.assertTrue((store_b.fstar_root / "index.md").is_file())
+        self.assertTrue((store_a.fstar_root / "config.yaml").is_file())
+        self.assertTrue((store_b.fstar_root / "config.yaml").is_file())
 
     def test_init_is_idempotent_and_reuses_the_data_root(self):
         repo = self._repo()
@@ -247,7 +247,7 @@ class DataRootAccessTests(StorageModeCase):
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
         with self.assertRaises(DomainError) as error:
             store.project_file("../outside.md")
-        self.assertEqual("unsafe_evidence_path", error.exception.code)
+        self.assertEqual("unsafe_data_path", error.exception.code)
 
 
 class PointerFileTests(StorageModeCase):

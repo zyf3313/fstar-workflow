@@ -1,10 +1,14 @@
 """A-009: multi-repo tasks run commands per repo and are found from a child repo."""
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
-from fstar.core import repos, verify
+from fstar.core import confirm as confirm_mod
+from fstar.core import paths, repos, verify
+from fstar.core import phases as phases_mod
+from fstar.core.store import TaskStore
 from fstar.core.tasks import TaskService
 from tests.v2_fixtures import Project, git_repo
 
@@ -44,3 +48,40 @@ class MultiRepoTests(unittest.TestCase):
         from fstar.core import gitinfo
         (self.web / "new.txt").write_text("x\n", encoding="utf-8")
         self.assertIn("new.txt", gitinfo.dirty_paths(self.web))
+
+
+class MultiRepoGateTests(unittest.TestCase):
+    """A-009: a dirty sub-repo blocks leaving work (review CONFIRMED 5)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.main = git_repo(base / "main", branch="main")
+        self.web = git_repo(base / "web", branch="main")
+        boot = TaskStore(self.main, user_home=base / "user", runtime_root=base / "runtime")
+        paths.init_skeleton(boot.fstar_root, boot.project_id)
+        store = TaskStore(self.main, user_home=base / "user", runtime_root=base / "runtime")
+        self.store = store
+        self.service = TaskService(store)
+        self.service.create(name="cross", title="跨仓", mode="full",
+                            repos_spec=["web=%s@main" % self.web])
+        task, directory = self.service.load("cross")
+        task["phase"] = "work"
+        task["verify"] = {"results": [{"id": "A-001", "repo": "", "command": "true", "exit": 0, "ms": 1, "tail": ""}],
+                          "manual": [], "bases": {}, "digests": {}}
+        task["confirmations"] = []
+        task["review"] = {"verdict": "pass", "by": "fstar-check", "at": "2026-01-01T00:00:00Z", "summary": "ok"}
+        confirm_mod.record(task, "commit-plan", "ok", confirm_mod.digest("[]"))
+        store.write(directory, task)
+        self.directory = directory
+
+    def test_dirty_subrepo_blocks_next(self):
+        (self.web / "dirty.txt").write_text("x\n", encoding="utf-8")
+        problems = phases_mod.exit_problems(self.service.context(*self.service.load("cross")))
+        self.assertTrue(any(p.get("reason") == "dirty_repo" and p.get("repo") == "web" for p in problems))
+
+    def test_clean_subrepo_passes(self):
+        problems = [p for p in phases_mod.exit_problems(self.service.context(*self.service.load("cross")))
+                    if p.get("reason") == "dirty_repo"]
+        self.assertEqual([], problems)

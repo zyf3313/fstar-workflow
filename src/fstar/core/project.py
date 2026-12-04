@@ -170,8 +170,8 @@ def _check_existing_project(root: Path, data_subdir: str = ".fstar") -> None:
         if not marker.is_file():
             raise InitError("PATH_CONFLICT", "Schema marker is not a file", path=marker)
         marker_value = _read_text(marker, "SCHEMA_READ_ERROR", "Cannot read schema marker").strip()
-        if marker_value != "1":
-            raise InitError("INCOMPATIBLE_SCHEMA", "Only schema version 1 is supported", path=marker)
+        if marker_value not in ("1", "2"):
+            raise InitError("INCOMPATIBLE_SCHEMA", "Only schema versions 1 and 2 are supported", path=marker)
     if config.exists():
         if not config.is_file():
             raise InitError("PATH_CONFLICT", "Configuration is not a file", path=config)
@@ -180,8 +180,8 @@ def _check_existing_project(root: Path, data_subdir: str = ".fstar") -> None:
         except ConfigError as exc:
             raise InitError("INVALID_CONFIG", str(exc), path=config)
         schema = values.get("schema_version")
-        if isinstance(schema, bool) or schema != 1:
-            raise InitError("INCOMPATIBLE_SCHEMA", "Existing config must explicitly use schema version 1", path=config)
+        if isinstance(schema, bool) or schema not in (1, 2):
+            raise InitError("INCOMPATIBLE_SCHEMA", "Existing config must use schema version 1 or 2", path=config)
         project = values.get("project")
         if not isinstance(project, dict) or not isinstance(project.get("id"), str):
             raise InitError("PROJECT_ID_MISSING", "Existing project config must preserve project.id", path=config)
@@ -204,8 +204,8 @@ def _check_existing_user(root: Path) -> None:
     except ConfigError as exc:
         raise InitError("INVALID_CONFIG", str(exc), path=config)
     schema = values.get("schema_version")
-    if isinstance(schema, bool) or schema != 1:
-        raise InitError("INCOMPATIBLE_SCHEMA", "Existing config must explicitly use schema version 1", path=config)
+    if isinstance(schema, bool) or schema not in (1, 2):
+        raise InitError("INCOMPATIBLE_SCHEMA", "Existing config must use schema version 1 or 2", path=config)
 
 
 def _exclusive_write(path: Path, content: str, created: list, preserved: list) -> None:
@@ -311,24 +311,8 @@ def _initialize(root: Path, files, *, dry_run: bool, context_complete: bool,
                 raise
             except OSError as exc:
                 raise InitError("IO_ERROR", str(exc), path=target, created=created)
-    if project and not context_complete:
-        warnings.append(InitWarning("CONTEXT_REQUIRED", directory / "index.md",
-                                    "Project facts and navigation still need completion"))
-    if project and (directory / "index.md") in preserved and index_context:
-        index = directory / "index.md"
-        try:
-            backfilled = _backfill_index(index, dict(files)["index.md"], dry_run=dry_run)
-        except InitError as exc:
-            raise InitError(exc.code, exc.message, path=exc.path, created=created)
-        if backfilled:
-            preserved.remove(index)
-            warnings.append(InitWarning("INDEX_BACKFILLED", index,
-                                        "Generated placeholder index %s supplied context" %
-                                        ("would be backfilled with" if dry_run else "was backfilled with")))
-        else:
-            warnings.append(InitWarning("INDEX_PRESERVED", index,
-                                        "Existing index was preserved; supplied context was not applied"))
-            context_complete = False
+    # 0.15: no project index.md is generated and none is backfilled; a
+    # pre-existing 0.14 index.md is simply preserved as a user file.
     return InitResult(root, tuple(created), tuple(preserved), tuple(warnings), context_complete, dry_run)
 
 
@@ -732,9 +716,9 @@ def _init_separate_direct(worktree: Path, user_root: Path, *, context, storage,
         return replace(result, force_separate=True)
     index, complete = _project_index(worktree, context)
     project_id = str(uuid.uuid4())
-    files = [("index.md", index),
-             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n" % project_id),
-             (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n")]
+    files = [
+             ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
+             (".gitignore", _PROJECT_IGNORE), (".schema-version", "2\n")]
     if mode == "project-local":
         files.append((STORAGE_MARKER_FILE, mode + "\n"))
     files = tuple(files)
@@ -811,9 +795,9 @@ def initialize_project(path: Path, user_root: Path, *, context: Optional[Project
         return replace(result, force_separate=force_separate)
     index, complete = _project_index(root, context)
     project_id = str(uuid.uuid4())
-    files = [("index.md", index),
-             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n" % project_id),
-             (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n")]
+    files = [
+             ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
+             (".gitignore", _PROJECT_IGNORE), (".schema-version", "2\n")]
     if mode == "project-local":
         # The mode must be discoverable from the data root: this mode has no
         # pointer file, so the marker is what distinguishes it from the
@@ -874,9 +858,9 @@ def _initialize_user_directory(root: Path, user_root: Path, *, context: Optional
                           "data_root": pointer_relative, "bound_path": str(root),
                           "mode": "user-directory"}
     index, complete = _project_index(root, context)
-    files = (("index.md", index),
-             ("config.yaml", "schema_version: 1\nlayout_version: 2\nproject:\n  id: \"%s\"\n  storage: user-directory\n" % project_id),
-             (".gitignore", _PROJECT_IGNORE), (".schema-version", "1\n"))
+    files = (
+             ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\n  storage: user-directory\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
+             (".gitignore", _PROJECT_IGNORE), (".schema-version", "2\n"))
     if existing_pointer is None and (data_root / ".schema-version").is_file():
         # Same-name second project: a fresh UUID gives a fresh folder, so an
         # existing folder with a marker means this data root already belongs
@@ -910,34 +894,6 @@ def _readable_name(root: Path) -> str:
     return root.name or root.resolve().name or "project"
 
 
-def initialize_workflow_project(path: Path, user_root: Path, *, task_ref: str,
-                                extensions: Optional[list] = None,
-                                context: Optional[ProjectContext] = None,
-                                dry_run: bool = False,
-                                storage: Optional[str] = None,
-                                force_separate: bool = False,
-                                runtime_root: Optional[Path] = None) -> InitResult:
-    # Validate project inputs before creating either root. User initialization
-    # also validates an existing config and repairs files missing beside it.
-    preview = initialize_project(root, user_root, context=context, dry_run=True, storage=storage,
-                                 force_separate=force_separate, runtime_root=runtime_root)
-    user_result = initialize_user(user_root, dry_run=dry_run)
-    try:
-        result = preview if dry_run else initialize_project(root, user_root, context=context,
-                                                            storage=storage, force_separate=force_separate,
-                                                            runtime_root=runtime_root)
-    except InitError as exc:
-        raise InitError(exc.code, exc.message, path=exc.path,
-                        created=user_result.created + exc.created)
-    warnings = user_result.warnings
-    if user_result.created:
-        warnings += (InitWarning("USER_ROOT_CREATED", user_result.root,
-                                 "User root files %s" %
-                                 ("would be created or repaired" if dry_run else "were created or repaired")),)
-    return replace(result, created=user_result.created + result.created,
-                   preserved=user_result.preserved + result.preserved,
-                   warnings=warnings + result.warnings)
-
 
 def initialize_user(user_root: Path, *, dry_run: bool = False) -> InitResult:
     root = user_root.expanduser().resolve()
@@ -947,26 +903,6 @@ def initialize_user(user_root: Path, *, dry_run: bool = False) -> InitResult:
              (".gitignore", _USER_IGNORE))
     return _initialize(root, files, dry_run=dry_run, context_complete=True, project=False)
 
-
-def register_commands(subparsers) -> None:
-    from .store import STORAGE_MODES
-
-    parser = subparsers.add_parser("init")
-    parser.add_argument("path", nargs="?", default=".")
-    parser.add_argument("--user", action="store_true")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--force-separate", action="store_true",
-                        help="explicitly initialize a separate project in a linked worktree")
-    parser.add_argument("--storage", choices=list(STORAGE_MODES), default=None,
-                        help="where project data lives: project-shared (default), "
-                             "project-local (local git exclude), or user-directory")
-    parser.add_argument("--context", metavar="JSON_FILE", help="Project context collected for initialization")
-    parser.set_defaults(_fstar_project_handler=_handle_init)
-    rebind = subparsers.add_parser("rebind")
-    rebind.add_argument("path", help="new project root path after a move")
-    # The old/current project root comes from the global --project option (or
-    # cwd discovery); a second --project here would shadow the global one.
-    rebind.set_defaults(_fstar_project_handler=_handle_rebind)
 
 
 def _handle_rebind(args):
@@ -1030,31 +966,3 @@ def _context_file(path: str) -> ProjectContext:
         raise DomainError("invalid_project_context", "Cannot read project context", {"path": path, "reason": str(exc)})
 
 
-def _handle_init(args):
-    from .models import DomainError
-    user_root = Path(args.user_data_root).expanduser() if args.user_data_root else Path.home() / ".fstar"
-    if args.user and args.context:
-        raise DomainError("invalid_project_context", "Project context cannot be used with --user")
-    context = _context_file(args.context) if args.context else None
-    runtime_root = (Path(args.runtime_root).expanduser()
-                    if getattr(args, "runtime_root", None) else None)
-    result = initialize_user(user_root, dry_run=args.dry_run) if args.user else initialize_workflow_project(
-        Path(args.path), user_root, task_ref="session-only", context=context, dry_run=args.dry_run,
-        storage=getattr(args, "storage", None), force_separate=getattr(args, "force_separate", False),
-        runtime_root=runtime_root)
-    if not args.user and getattr(args, "storage", None):
-        value = asdict(result)
-        value["storage_mode"] = getattr(args, "storage", None)
-        value["root"] = str(result.root)
-        value["created"] = [str(path) for path in result.created]
-        value["preserved"] = [str(path) for path in result.preserved]
-        value["warnings"] = [{"code": item.code, "path": str(item.path), "message": item.message}
-                             for item in result.warnings]
-        return value
-    value = asdict(result)
-    value["root"] = str(result.root)
-    value["created"] = [str(path) for path in result.created]
-    value["preserved"] = [str(path) for path in result.preserved]
-    value["warnings"] = [{"code": item.code, "path": str(item.path), "message": item.message}
-                         for item in result.warnings]
-    return value

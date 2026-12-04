@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from fstar.core.project import (DocumentReference, InitError, ProjectContext, TopicReference,
-                           initialize_project, initialize_user, initialize_workflow_project)
+                           initialize_project, initialize_user)
 
 
 class ProjectTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ProjectTests(unittest.TestCase):
             user = Path(temp) / "user"
             project.mkdir()
             first = initialize_project(project, user)
-            self.assertEqual({"index.md", "config.yaml", ".gitignore", ".schema-version"},
+            self.assertEqual({"config.yaml", ".gitignore", ".schema-version"},
                              {path.name for path in first.created})
             before = {path.name: path.read_bytes() for path in (project / ".fstar").iterdir()}
             second = initialize_project(project, user)
@@ -34,64 +34,7 @@ class ProjectTests(unittest.TestCase):
             self.assertFalse((root / "rules").exists())
             self.assertFalse((root / "memory").exists())
 
-    def test_real_context_references_without_fixed_directories(self):
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            (project / "docs").mkdir()
-            (project / "docs" / "architecture.md").write_text("authority", encoding="utf-8")
-            context = ProjectContext(
-                "多模块项目",
-                topics=(TopicReference("T-1", "核心", "src/core", "修改核心时", "docs/architecture.md#core"),),
-                authority_refs=(DocumentReference("架构", "docs/architecture.md"),))
-            result = initialize_project(project, project / "unused", context=context)
-            index = (project / ".fstar" / "index.md").read_text(encoding="utf-8")
-            self.assertTrue(result.context_complete)
-            self.assertIn("docs/architecture.md", index)
-            self.assertEqual("authority", (project / "docs" / "architecture.md").read_text(encoding="utf-8"))
-            self.assertFalse((project / ".fstar" / "frontend").exists())
 
-    def test_existing_index_preserved_and_warned(self):
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            initialize_project(project, project / "user")
-            index = project / ".fstar" / "index.md"
-            index.write_bytes(b"custom\r\n")
-            context = ProjectContext("known", authority_refs=(DocumentReference("readme", "README.md"),))
-            (project / "README.md").write_text("x", encoding="utf-8")
-            result = initialize_project(project, project / "user", context=context)
-            self.assertEqual(b"custom\r\n", index.read_bytes())
-            self.assertIn("INDEX_PRESERVED", [warning.code for warning in result.warnings])
-            self.assertFalse(result.context_complete)
-
-    def test_generated_placeholder_index_is_backfilled_atomically(self):
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            initialize_project(project, project / "user")
-            index = project / ".fstar" / "index.md"
-            self.assertIn("待补", index.read_text(encoding="utf-8"))
-            (project / "README.md").write_text("x", encoding="utf-8")
-            context = ProjectContext("verified", authority_refs=(DocumentReference("readme", "README.md"),))
-            result = initialize_project(project, project / "user", context=context)
-            text = index.read_text(encoding="utf-8")
-            self.assertIn("verified", text)
-            self.assertNotIn("待补", text)
-            self.assertTrue(result.context_complete)
-            self.assertIn("INDEX_BACKFILLED", [warning.code for warning in result.warnings])
-            self.assertFalse([path for path in index.parent.iterdir() if path.name.startswith(".index-")])
-
-    def test_user_authored_index_with_placeholder_text_is_preserved(self):
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            initialize_project(project, project / "user")
-            index = project / ".fstar" / "index.md"
-            authored = "# Project notes\n\n待补 details added by the user.\n"
-            index.write_text(authored, encoding="utf-8")
-            (project / "README.md").write_text("x", encoding="utf-8")
-            context = ProjectContext("verified", authority_refs=(DocumentReference("readme", "README.md"),))
-            result = initialize_project(project, project / "user", context=context)
-            self.assertEqual(authored, index.read_text(encoding="utf-8"))
-            self.assertIn("INDEX_PRESERVED", [warning.code for warning in result.warnings])
-            self.assertFalse(result.context_complete)
 
 
 
@@ -131,10 +74,10 @@ class ProjectTests(unittest.TestCase):
             data = project / ".fstar"
             data.mkdir(parents=True)
             outside.write_text("safe", encoding="utf-8")
-            os.symlink(str(outside), str(data / "index.md"))
+            os.symlink(str(outside), str(data / "config.yaml"))
             with self.assertRaises(InitError) as error:
                 initialize_project(project, Path(temp) / "user")
-            self.assertIn(error.exception.code, ("PATH_CONFLICT", "SYMLINK_NOT_ALLOWED"))
+            self.assertIn(error.exception.code, ("PATH_CONFLICT", "SYMLINK_NOT_ALLOWED", "INVALID_CONFIG"))
             self.assertEqual("safe", outside.read_text(encoding="utf-8"))
 
     def test_outside_context_reference_is_rejected_without_creating_layout(self):
@@ -158,18 +101,19 @@ class ProjectTests(unittest.TestCase):
             root.mkdir()
             config = root / "config.yaml"
             config.write_bytes(b"schema_version: 2\r\n")
+            result = initialize_user(root)
+            self.assertEqual(b"schema_version: 2\r\n", config.read_bytes())
+            config.write_text("schema_version: 3\n", encoding="utf-8")
             with self.assertRaises(InitError) as error:
                 initialize_user(root)
             self.assertEqual("INCOMPATIBLE_SCHEMA", error.exception.code)
-            self.assertEqual(b"schema_version: 2\r\n", config.read_bytes())
-            self.assertFalse((root / "index.md").exists())
 
     def test_incompatible_schema_and_partial_failure_retry(self):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
             data = project / ".fstar"
             data.mkdir()
-            (data / ".schema-version").write_text("2\n", encoding="utf-8")
+            (data / ".schema-version").write_text("3\n", encoding="utf-8")
             with self.assertRaises(InitError) as error:
                 initialize_project(project, project / "user")
             self.assertEqual("INCOMPATIBLE_SCHEMA", error.exception.code)
@@ -186,7 +130,7 @@ class ProjectTests(unittest.TestCase):
                     initialize_project(project, project / "user")
             self.assertEqual(2, len(failure.exception.created))
             retry = initialize_project(project, project / "user")
-            self.assertEqual(2, len(retry.created))
+            self.assertEqual(1, len(retry.created))
 
 
 if __name__ == "__main__":

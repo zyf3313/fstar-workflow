@@ -64,4 +64,5 @@ def remove(user_root: Path, *, project: Optional[str], line: int, everywhere: bo
 
 
 def has_open(user_root: Path, project: Optional[str]) -> bool:
-    return bool(items(user_root, project=project))
+    """Only this project's candidates gate its archive; _all.md never does."""
+    return bool(items(user_root, project=project, include_all=False))

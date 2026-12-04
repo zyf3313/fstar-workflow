@@ -147,15 +147,30 @@ class TaskService:
         def dirty():
             return gitinfo.dirty_paths(project_root, exclude=[e for e in exclude if e])
 
+        def repo_dirty():
+            found = {}
+            for repo in task.get("repos") or []:
+                root = Path(repo["path"]).expanduser()
+                changed = gitinfo.dirty_paths(root)
+                if changed:
+                    found[repo["name"]] = changed
+            return found
+
         def verify_state():
-            criteria = verify_mod.parse_criteria((directory / "prd.md").read_text(encoding="utf-8"))
+            prd = directory / "prd.md"
+            if not prd.is_file():
+                return {"passed": False, "reason": "no_prd"}
+            criteria = verify_mod.parse_criteria(prd.read_text(encoding="utf-8"))
             result = verify_mod.state(task, criteria, project_root=project_root, task_dir=directory)
             if not result.get("passed") or task["phase"] != "accept":
                 return result
             for child, child_dir in self.children(directory):
                 if child.get("dropped"):
                     continue
-                child_criteria = verify_mod.parse_criteria((child_dir / "prd.md").read_text(encoding="utf-8"))
+                child_prd = child_dir / "prd.md"
+                if not child_prd.is_file():
+                    return {"passed": False, "reason": "subtask_no_prd", "failed": [child["name"]]}
+                child_criteria = verify_mod.parse_criteria(child_prd.read_text(encoding="utf-8"))
                 child_state = verify_mod.state(child, child_criteria, project_root=project_root, task_dir=child_dir)
                 if not child_state.get("passed"):
                     return {"passed": False, "reason": "subtask_" + child_state.get("reason", "failed"),
@@ -169,7 +184,7 @@ class TaskService:
         return phases.Context(store=self.store, task=task, task_dir=directory, project_root=project_root,
                               subtask=subtask, config=config, dirty=dirty, verify_state=verify_state,
                               plan_problems=plan_problems, children=lambda: self.child_summary(directory),
-                              inbox_open=inbox_open)
+                              inbox_open=inbox_open, repo_dirty=repo_dirty)
 
     def next(self, ref: str, *, config: Optional[dict] = None,
              inbox_open: Optional[Callable[[], bool]] = None) -> dict:
@@ -211,12 +226,31 @@ class TaskService:
             self.save(directory, task)
         return entry
 
+    def _rerun_verify(self, task: dict, directory: Path, config: Optional[dict]) -> None:
+        """Accept re-runs the acceptance commands instead of trusting old records."""
+        from . import paths as paths_mod
+        prd = directory / "prd.md"
+        if not prd.is_file():
+            return
+        try:
+            criteria = verify_mod.parse_criteria(prd.read_text(encoding="utf-8"))
+        except DomainError:
+            return
+        if criteria:
+            verify_mod.run(task, criteria, project_root=self.store.project_root,
+                           timeout=paths_mod.verify_timeout(config or {}), task_dir=directory)
+
     def accept(self, ref: str, quote: str, *, config: Optional[dict] = None) -> dict:
         with self.store.transaction():
             task, directory = self.load(ref)
             if task["phase"] != "accept":
                 raise DomainError("not_in_accept", "accept is used in the accept phase", {"phase": task["phase"]}, status=3)
             confirm.record(task, "accept", quote, confirm.digest(task["id"] + self.clock()), now=self.clock())
+            self._rerun_verify(task, directory, config)
+            for child, child_dir in self.children(directory):
+                if not child.get("dropped"):
+                    self._rerun_verify(child, child_dir, config)
+            task = self.load(ref)[0]
             ctx = self.context(task, directory, config=config)
             problems = [p for p in phases.exit_problems(ctx)]
             if problems:

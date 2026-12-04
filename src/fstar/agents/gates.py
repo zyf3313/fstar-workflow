@@ -180,6 +180,14 @@ def decide(store: TaskStore, payload: dict) -> dict:
     return {}
 
 
+def _nested_off(store: TaskStore) -> bool:
+    try:
+        config = (store.fstar_root / "config.yaml").read_text(encoding="utf-8")
+        return "nested_agents" in config and "off" in config
+    except OSError:
+        return False
+
+
 def _decide_edit(store: TaskStore, payload: dict) -> dict:
     mode_state = modes.load(store)
     current = _current(store)
@@ -187,6 +195,19 @@ def _decide_edit(store: TaskStore, payload: dict) -> dict:
         return {"permissionDecision": "deny",
                 "reason": "未选模式：先 fstar mode <模式>，不用工作流就卸载或忽略 fstar"}
     phase = current[0]["phase"] if current else mode_state["phase"]
+    tool_input = payload.get("tool_input") or {}
+    target = tool_input.get("file_path") or tool_input.get("path") or ""
+    try:
+        relative = str(Path(target).resolve().relative_to(store.project_root))
+    except (ValueError, OSError):
+        relative = None
+    if current is not None and relative is not None:
+        task_json = str(current[1].relative_to(store.project_root)) + "/task.json"
+        if relative == task_json:
+            # task.json is script-owned state: phases and confirmations move
+            # only through fstar commands (design 4.1).
+            return {"permissionDecision": "deny",
+                    "reason": "task.json 由 fstar 命令维护：阶段用 fstar next，确认用 fstar confirm"}
     tool_input = payload.get("tool_input") or {}
     target = tool_input.get("file_path") or tool_input.get("path") or ""
     try:
@@ -229,7 +250,8 @@ def _decide_dispatch(store: TaskStore, payload: dict) -> dict:
     if agent and prompt:
         card = store.user_home / "agents" / ("%s.md" % agent)
         prefix = "角色卡：%s\n" % card if card.is_file() else ""
+        rules = "不得再派子 agent；改动只落在文件范围内。\n" if _nested_off(store) else ""
         rewritten = dict(tool_input)
-        rewritten["prompt"] = "%s%s" % (prefix, prompt)
+        rewritten["prompt"] = "%s%s%s" % (prefix, rules, prompt)
         return {"rewrite": rewritten}
     return {}

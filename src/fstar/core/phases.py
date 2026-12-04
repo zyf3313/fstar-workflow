@@ -78,7 +78,8 @@ class Context:
                  verify_state: Optional[Callable[[], dict]] = None,
                  plan_problems: Optional[Callable[[], list]] = None,
                  children: Optional[Callable[[], list]] = None,
-                 inbox_open: Optional[Callable[[], bool]] = None):
+                 inbox_open: Optional[Callable[[], bool]] = None,
+                 repo_dirty: Optional[Callable[[], dict]] = None):
         self.store, self.task, self.task_dir = store, task, task_dir
         self.project_root, self.subtask = project_root, subtask
         self.config = config or {}
@@ -87,6 +88,7 @@ class Context:
         self.plan_problems = plan_problems or (lambda: [])
         self.children = children or (lambda: [])
         self.inbox_open = inbox_open or (lambda: False)
+        self.repo_dirty = repo_dirty or (lambda: {})
 
     def task_relative(self) -> str:
         try:
@@ -129,6 +131,10 @@ def exit_problems(ctx: Context) -> list:
             review = task.get("review") or {}
             if review.get("verdict") != "pass":
                 problems.append({"check": "review", "reason": "no_passing_review"})
+        for repo, paths in (ctx.repo_dirty() or {}).items():
+            if paths:
+                problems.append({"check": "workspace", "reason": "dirty_repo",
+                                 "repo": repo, "paths": paths[:20]})
         if not ctx.subtask:
             entry = confirm.latest(task, "commit-plan")
             keep = set((entry or {}).get("keep") or [])

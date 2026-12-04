@@ -1,8 +1,8 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.15.0-dev.1",
-  "resource_version": "13",
+  "cli_version": "0.15.0-dev.2",
+  "resource_version": "14",
   "supported_data_schemas": [
     1,
     2
@@ -36,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "aa5ff5f0a9403c285ea444b2e104aa6697b4e8d747e6fba251a352708a91200e"
+      "sha256": "4cb8b49e5eebb4285b0a63667b4108f86c1f58efe80f486d8b90b3d71ecf0529"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -60,7 +60,7 @@
       "source": "src/fstar/agents/gates.py",
       "destination": "src/fstar/agents/gates.py",
       "kind": "python",
-      "sha256": "b5fc11f973b78ae338c35ae4ee63b3ae538ead93cb0cb0d50e2bd3e1caec4922"
+      "sha256": "4efae7495c5dd2308d3f965f105f47f919346e37f2b8946ec9bca14cfc2566d3"
     },
     {
       "source": "src/fstar/agents/hooks.py",
@@ -78,7 +78,7 @@
       "source": "src/fstar/cli.py",
       "destination": "src/fstar/cli.py",
       "kind": "python",
-      "sha256": "c4e8eef548e5aa37cb7d913ace5c13c209043f80fc5414876b609390bc8263f5"
+      "sha256": "e86957ec05d582147519739f122e03fdaf9060d753a80384a17b91b210fa14e7"
     },
     {
       "source": "src/fstar/core/__init__.py",
@@ -126,7 +126,7 @@
       "source": "src/fstar/core/inbox.py",
       "destination": "src/fstar/core/inbox.py",
       "kind": "python",
-      "sha256": "561298553efa0505a9ac73d2c0807584b6d0f5c88c933bc1dbafcbd502821126"
+      "sha256": "fdb8021f7b32d0842f38659d3d4355b614ecfbcb643f90b9d0064e25f59c4909"
     },
     {
       "source": "src/fstar/core/knowledge.py",
@@ -150,13 +150,13 @@
       "source": "src/fstar/core/paths.py",
       "destination": "src/fstar/core/paths.py",
       "kind": "python",
-      "sha256": "71c67d7b63bfaa73462d70567a095f84139199c6e81d5b867e50db9e29af25cb"
+      "sha256": "632d736303b5151037498a9da6729aa35526cdd01385e12ca52e70f939b9fb44"
     },
     {
       "source": "src/fstar/core/phases.py",
       "destination": "src/fstar/core/phases.py",
       "kind": "python",
-      "sha256": "94616f1ea0466b2fbec4c2a3b2dbbbd554a9c86276ca6f1a4351e397add536e3"
+      "sha256": "7480439ac1bfee5a946b48f3b59ffb9c2e07b17fbedda892d1408f41c850905f"
     },
     {
       "source": "src/fstar/core/plan_table.py",
@@ -168,7 +168,7 @@
       "source": "src/fstar/core/project.py",
       "destination": "src/fstar/core/project.py",
       "kind": "python",
-      "sha256": "c18e4332342fefd58a329c9fe93359ddb582ff67aa9c144916c7366fa62287c4"
+      "sha256": "1433df82b5c766928123080a1a3a225fa522b91213fd83f83a387868516dd797"
     },
     {
       "source": "src/fstar/core/repos.py",
@@ -180,13 +180,13 @@
       "source": "src/fstar/core/store.py",
       "destination": "src/fstar/core/store.py",
       "kind": "python",
-      "sha256": "831a3faa335c20ef8a132e8a9fb60306856f97cd8771f912e720985b3b371f8b"
+      "sha256": "8fe76c5f9be012c3e72b9ad5f8841a5cd4a0a6a702a9acfa4b257ad6029f0dac"
     },
     {
       "source": "src/fstar/core/tasks.py",
       "destination": "src/fstar/core/tasks.py",
       "kind": "python",
-      "sha256": "f37971e1a2d652e106689b21606a00832edf318a38f9228f928bbfdf673e2eb5"
+      "sha256": "0519d1309bb19102d46192ec63aacb33d16eb9b5b24c8cee93315630d1067d2f"
     },
     {
       "source": "src/fstar/core/vault.py",
@@ -210,7 +210,7 @@
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "cb25a18155774d7b77397ce82ed6bce3e050de13d9cfa970471f5ee677ae120f"
+      "sha256": "81a9e52b4ce990f1596aa7714b529250cb628a93cec523ccaf9fd1df9da10b75"
     },
     {
       "source": "src/fstar/install/manual.py",
@@ -247,36 +247,6 @@
       "destination": "src/fstar/skills/registry.py",
       "kind": "python",
       "sha256": "ebf26362db49468c17d75087663cdff323143cde2db9b2ffc2635209aea82cda"
-    },
-    {
-      "source": "integrations/__init__.py",
-      "destination": "integrations/__init__.py",
-      "kind": "python",
-      "sha256": "8f3aa1529acfaf62d5fbf24ec8f2a0b55de8efeeafff0dde235c62f3f84f6231"
-    },
-    {
-      "source": "integrations/base.py",
-      "destination": "integrations/base.py",
-      "kind": "python",
-      "sha256": "a1c76ce741bb6167f13e62370d126ef15fe45c2119b2fba3d3849d21dc14a726"
-    },
-    {
-      "source": "integrations/claude-code/__init__.py",
-      "destination": "integrations/claude-code/__init__.py",
-      "kind": "python",
-      "sha256": "cd6beddd6f4ef2773bb5111c5b88cdb6a6c189d86ce6cecdb4e8de9d7bcecb3f"
-    },
-    {
-      "source": "integrations/codex/__init__.py",
-      "destination": "integrations/codex/__init__.py",
-      "kind": "python",
-      "sha256": "555fbdcf007ce8d57687d2b95fc7d74b118457ef7aefd7b0ab583f02d4a382e4"
-    },
-    {
-      "source": "integrations/registration_data.py",
-      "destination": "integrations/registration_data.py",
-      "kind": "python",
-      "sha256": "c5710eae88b10323e1aff052b5411cd8d0553c442fdac09a1937deedffb54093"
     },
     {
       "source": "src/fstar/skills/resources/fstar-archive/SKILL.md",
