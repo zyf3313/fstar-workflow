@@ -917,18 +917,6 @@ def initialize_workflow_project(path: Path, user_root: Path, *, task_ref: str,
                                 storage: Optional[str] = None,
                                 force_separate: bool = False,
                                 runtime_root: Optional[Path] = None) -> InitResult:
-    """Initialize both roots, validating and repairing a partial user layout."""
-    from .extensions import grants
-    from .store import TaskStore
-
-    root = Path(path).expanduser().resolve()
-    if task_ref == "session-only":
-        records = extensions if extensions is not None else []
-    else:
-        store = TaskStore(root, user_home=Path(user_root), runtime_root=runtime_root)
-        store.require_project()
-        records = store.read(task_ref)["extensions"]
-    grants(records)  # Validate any supplied context; initialization needs no governance grant.
     # Validate project inputs before creating either root. User initialization
     # also validates an existing config and repairs files missing beside it.
     preview = initialize_project(root, user_root, context=context, dry_run=True, storage=storage,

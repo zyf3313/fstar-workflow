@@ -1,566 +1,600 @@
+"""fstar CLI: 24 top-level commands (design 7.2, ADR-017).
+
+Commands are run by the AI, not the user; output stays short and machine
+friendly by default. Exit codes: 0 success, 2 argument error, 3 refused by
+a rule, 1 unexpected. Phases move only through next / return / accept /
+archive / drop.
+"""
 from __future__ import annotations
 
 import argparse
-import importlib.util
+import inspect
 import json
+import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Optional
 
-from .core.evidence import EvidenceService
+from .core import agenda as agenda_mod
+from .core import confirm as confirm_mod
+from .core import inbox, knowledge, modes, paths, vault
+from .core import verify as verify_mod
+from .core.config import load_config
 from .core.models import DomainError
-from .core.store import TaskStore, find_project_root, checkout_project_root
-from .core.tasks import EXTENSIONS, TaskService, source_snapshot
+from .core.store import TaskStore, checkout_project_root, is_subtask_dir
+from .core.tasks import TaskService
+
+OPTIONAL_HANDLER_ATTR = "_fstar_module_handler"
+ALWAYS_BUDGET = 8000  # design 5.18: single injection budget
+
+# 0.14 optional command modules are gone: dispatch, crossproject,
+# global_resources, magpie integrations (A-030). The installer returns as a
+# rewritten module in S14; `init` and `rebind` are owned by this CLI.
 
 
-def _actor(args, default_role="agent") -> dict:
-    return {"role": getattr(args, "actor_role", None) or default_role, "id": getattr(args, "actor", None) or default_role, "session": getattr(args, "session", None)}
-
-
-_STDIN_DOCUMENT = {"consumed": False, "value": None}
-
-
-def _read_stdin_json(label: str) -> dict:
-    """Read ONE JSON object from stdin for a ``-`` path argument (A-004).
-
-    The document is read and parsed once per process. A second consumer in
-    the same invocation gets a deterministic ``stdin_document_reuse`` error
-    instead of blocking on an already-drained stdin or silently receiving
-    another flag's document. Empty, invalid, or non-object input fails with
-    the same invalid-json error shape as a bad file.
-    """
-    if _STDIN_DOCUMENT["consumed"]:
-        raise DomainError("stdin_document_reuse",
-                          "Only one JSON document may be read from stdin per invocation; "
-                          "give each '-' argument its own file", {"label": label}, status=2)
-    _STDIN_DOCUMENT["consumed"] = True
-    try:
-        text = sys.stdin.read()
-        value = json.loads(text)
-    except (OSError, ValueError) as exc:
-        raise DomainError("invalid_json_file", "Cannot read %s document from stdin" % label,
-                          {"path": "-", "reason": str(exc)})
-    if not isinstance(value, dict):
-        raise DomainError("invalid_json_file", "%s document must be an object" % label, {"path": "-"})
-    _STDIN_DOCUMENT["value"] = value
-    return value
-
-
-def _json_file(path: Optional[str], label: str) -> dict:
-    if not path:
-        raise DomainError("file_required", "%s file is required" % label)
-    if path == "-":
-        return _read_stdin_json(label)
-    try:
-        with Path(path).open("r", encoding="utf-8") as stream:
-            value = json.load(stream)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DomainError("invalid_json_file", "Cannot read %s file" % label, {"path": path, "reason": str(exc)})
-    if not isinstance(value, dict):
-        raise DomainError("invalid_json_file", "%s file must contain an object" % label)
-    return value
-
-
-def _confirmation(args, service: TaskService, ref: str) -> dict:
-    if getattr(args, "confirmation", None):
-        return _json_file(args.confirmation, "confirmation")
-    if getattr(args, "confirm_user", False):
-        try:
-            task = service.store.read(ref)
-        except DomainError as exc:
-            reads_archived = (args.command == "archive" and args.operation_id) or \
-                (args.command == "task" and getattr(args, "task_command", None) == "unarchive")
-            if not reads_archived or exc.code != "task_not_found":
-                raise
-            task = service.store.read(ref, archived=True)
-        return {"source_id": getattr(args, "invocation", None) or "cli", "type": "command", "at": service.clock(), "actor": _actor(args, "user"), "reference": getattr(args, "invocation", None) or "interactive-cli", "quote": "", "scope": args.command, "validates": source_snapshot(task)}
-    raise DomainError("confirmation_required", "Use --confirmation FILE or --confirm-user with a traceable invocation", status=3)
-
-
-def _confirmation_actor(args, confirmation) -> dict:
-    declared = (confirmation or {}).get("actor")
-    if isinstance(declared, dict) and declared.get("role") and declared.get("id"):
-        return declared
-    # The actor role must be declared, never silently assumed to be the user.
-    # --confirm-user is the explicit user-command channel; otherwise the host
-    # supplies --actor-role.
-    return _actor(args, "user" if getattr(args, "confirm_user", False) else "agent")
-
-
-def _add_target(parser):
-    parser.add_argument("task", nargs="?")
-
-
-def _add_confirmation(parser):
-    parser.add_argument("--confirmation")
-    parser.add_argument("--confirm-user", action="store_true")
-    parser.add_argument("--invocation")
-
-
-def register_core_commands(subparsers) -> None:
-    task = subparsers.add_parser("task")
-    task_sub = task.add_subparsers(dest="task_command", required=True)
-    create = task_sub.add_parser("create")
-    create.add_argument("title")
-    create.add_argument("--name", required=True)
-    create.add_argument("--description", default="")
-    create.add_argument("--parent")
-    create.add_argument("--related")
-    create.add_argument("--origin", help="JSON file {task_id, archive_path, reason} linking this follow-up to a possibly archived parent requirement task")
-    unarchive = task_sub.add_parser("unarchive")
-    _add_target(unarchive)
-    _add_confirmation(unarchive)
-    unarchive.add_argument("--reason", help="why the archived task is moving back to the active root")
-    listing = task_sub.add_parser("list")
-    mode = listing.add_mutually_exclusive_group()
-    mode.add_argument("--active", action="store_true")
-    mode.add_argument("--archived", action="store_true")
-    mode.add_argument("--all", action="store_true")
-    listing.add_argument("--query")
-    locate = task_sub.add_parser("locate")
-    locate.add_argument("task", nargs="?", help="explicit task ref; beats every other lookup")
-    locate.add_argument("--branch", help="branch name to locate a task for")
-    locate.add_argument("--worktree", help="optional worktree path to disambiguate same-named branches")
-    task_sub.add_parser("current")
-
-    for name in ("start", "accept", "archive"):
-        parser = subparsers.add_parser(name)
-        _add_target(parser)
-        _add_confirmation(parser)
-        if name == "accept":
-            parser.add_argument("--rule", help="JSON file citing the user rule that delegates acceptance for this class of work")
-            parser.add_argument("--awaiting", action="store_true",
-                                help="move the task into awaiting_acceptance after a fresh final check (coordinator action, no user confirmation)")
-            parser.add_argument("--unified", action="store_true",
-                                help="unified cross-project acceptance: one user confirmation completes the master and every linked child task")
-            parser.add_argument("--rework", action="store_true",
-                                help="user reports a problem during awaiting_acceptance; the task returns to planning for rework")
-            parser.add_argument("--scope-file",
-                                help="JSON file with the rework scope: {mode: full|localized, artifacts: [], paths: [], criteria_refs: []}. "
-                                     "Omitted means the legacy full invalidation.")
-            parser.add_argument("--recheck", action="store_true",
-                                help="the final check behind awaiting_acceptance went stale; send the task back for a fresh check")
-            parser.add_argument("--reason", help="reason for the reported problem")
-        if name == "archive":
-            parser.add_argument("--operation-id")
-            parser.add_argument("--workflow", action="store_true")
-
-    drop = subparsers.add_parser("drop")
-    _add_target(drop)
-    _add_confirmation(drop)
-    drop.add_argument("--action", choices=("drop", "revive"), default="drop")
-    drop.add_argument("--reason", required=True)
-    drop.add_argument("--disposition", choices=("keep", "discard", "knowledge"), default="keep")
-
-    state = subparsers.add_parser("state")
-    state_sub = state.add_subparsers(dest="state_command", required=True)
-    _add_target(state_sub.add_parser("show"))
-    set_status = state_sub.add_parser("set-status")
-    _add_target(set_status)
-    set_status.add_argument("--status", required=True, choices=("active", "waiting_user", "waiting_external", "paused"))
-    set_status.add_argument("--reason", help="required for non-active statuses")
-    set_work_item = state_sub.add_parser("set-work-item")
-    _add_target(set_work_item)
-    set_work_item.add_argument("--id", required=True)
-    set_work_item.add_argument("--state", required=True, choices=("done", "active", "blocked", "cancelled"))
-    set_work_item.add_argument("--summary", default="")
-    set_work_item.add_argument("--evidence", action="append", default=[], help="evidence reference; repeatable")
-    set_next = state_sub.add_parser("set-next")
-    _add_target(set_next)
-    set_next.add_argument("--condition", help="clears next_step when both condition and action are omitted")
-    set_next.add_argument("--action")
-    add_deliverable = state_sub.add_parser("add-deliverable")
-    _add_target(add_deliverable)
-    add_deliverable.add_argument("--name", required=True)
-    add_deliverable.add_argument("--path", required=True)
-    add_deliverable.add_argument("--format", default="")
-    add_deliverable.add_argument("--criteria", action="append", default=[], help="criteria reference; repeatable")
-    add_deliverable.add_argument("--version", default="")
-
-    continuation = subparsers.add_parser("continue")
-    _add_target(continuation)
-    continuation.add_argument("--action", choices=("takeover", "replan", "reopen", "rework", "unblock"))
-    continuation.add_argument("--reason")
-    continuation.add_argument("--workflow", action="store_true")
-    continuation.add_argument("--scope-file",
-                              help="JSON file with the rework scope (used by --action rework): "
-                                   "{mode: full|localized, artifacts: [], paths: [], criteria_refs: []}")
-    _add_confirmation(continuation)
-
-    extension = subparsers.add_parser("extension")
-    extension_sub = extension.add_subparsers(dest="extension_command", required=True)
-    ext_list = extension_sub.add_parser("list")
-    _add_target(ext_list)
-    ext_enable = extension_sub.add_parser("enable")
-    ext_enable.add_argument("id", choices=sorted(EXTENSIONS))
-    _add_target(ext_enable)
-    ext_enable.add_argument("--scope", choices=("full", "custom"), default="full")
-    ext_enable.add_argument("--include", action="append", default=[])
-    ext_enable.add_argument("--exclude", action="append", default=[])
-    ext_enable.add_argument("--reason", default="")
-    _add_confirmation(ext_enable)
-    ext_disable = extension_sub.add_parser("disable")
-    ext_disable.add_argument("id", choices=sorted(EXTENSIONS))
-    _add_target(ext_disable)
-    _add_confirmation(ext_disable)
-
-    review = subparsers.add_parser("review")
-    review_sub = review.add_subparsers(dest="review_command", required=True)
-    review_record = review_sub.add_parser("record")
-    _add_target(review_record)
-    review_record.add_argument("--record", required=True)
-    _add_target(review_sub.add_parser("list"))
-
-    evidence = subparsers.add_parser("evidence")
-    evidence_sub = evidence.add_subparsers(dest="evidence_command", required=True)
-    invalidate = evidence_sub.add_parser("invalidate")
-    _add_target(invalidate)
-    invalidate.add_argument("--file", required=True)
-
-    correction = subparsers.add_parser("correction")
-    correction_sub = correction.add_subparsers(dest="correction_command", required=True)
-    correction_record = correction_sub.add_parser("record")
-    _add_target(correction_record)
-    correction_record.add_argument("--record", required=True)
-    _add_target(correction_sub.add_parser("list"))
-
-    acceptance = subparsers.add_parser("acceptance")
-    acceptance_sub = acceptance.add_subparsers(dest="acceptance_command", required=True)
-    _add_target(acceptance_sub.add_parser("status"))
-
-
-def _resolve_ref(args, store: TaskStore) -> str:
-    if getattr(args, "task", None):
-        return args.task
-    current = store.current(getattr(args, "session", None))
-    if not current:
-        raise DomainError("task_required", "Specify a task or an active --session pointer")
-    return current["task_id"]
+def _store(args) -> TaskStore:
+    explicit = Path(args.project).expanduser().resolve() if getattr(args, "project", None) else None
+    project = explicit or checkout_project_root(Path.cwd(), strict_worktree_errors=True)
+    if project is None:
+        raise DomainError("project_not_initialized",
+                          "No initialized fstar project found here; run `fstar init` or pass --project PATH",
+                          status=2)
+    user_home = Path(args.user_data_root).expanduser().resolve() if getattr(args, "user_data_root", None) else None
+    runtime = Path(args.runtime_root).expanduser().resolve() if getattr(args, "runtime_root", None) else None
+    return TaskStore(project, user_home=user_home, runtime_root=runtime)
 
 
 def _service(args) -> TaskService:
-    explicit = Path(args.project).expanduser().resolve() if args.project else None
-    project = explicit or checkout_project_root(Path.cwd(), strict_worktree_errors=True)
-    if project is None:
-        raise DomainError("project_not_initialized", "No initialized fstar project found; pass --project PATH")
-    user_home = Path(args.user_data_root).expanduser().resolve() if args.user_data_root else None
-    runtime = Path(args.runtime_root).expanduser().resolve() if args.runtime_root else None
-    return TaskService(TaskStore(project, user_home=user_home, runtime_root=runtime))
+    return TaskService(_store(args))
 
 
-OPTIONAL_HANDLER_ATTR = "_fstar_module_handler"
-
-
-def _attach_foreign_candidates(args, exc: DomainError) -> None:
-    """Attach foreign-project candidate hints to a local task_not_found (A-005).
-
-    The failure keeps its original code, message, and status: only advisory
-    detail is added. Candidates come from the configured user project
-    registry alone (read-only); no project is switched and no filesystem-wide
-    scan happens.
-    """
-    if getattr(exc, "code", None) != "task_not_found":
-        return
-    details = exc.details if isinstance(exc.details, dict) else {}
-    task_ref = details.get("task")
-    if not task_ref:
-        return
+def _config(store: TaskStore) -> dict:
     try:
-        store = _service(args).store
-    except DomainError:
-        return
-    try:
-        from .core.crossproject import foreign_task_candidates
-
-        found = foreign_task_candidates(store, task_ref)
+        return load_config(store.project_root, store.user_home).values
     except Exception:
-        return
-    candidates = found.get("candidates") or []
-    if not candidates:
-        return
-    enriched = dict(details)
-    enriched["foreign_candidates"] = candidates
-    skipped = found.get("skipped") or []
-    if skipped:
-        enriched["foreign_candidates_skipped"] = skipped
-    enriched["hint"] = ("Task not found in this project; use --project PATH to target "
-                        "another registered project.")
-    exc.details = enriched
+        return {}
 
 
-def _static_clock():
-    from .core.tasks import utc_now
-    return utc_now()
+def _inbox_project(store: TaskStore) -> str:
+    return store.project_id or store.project_root.name
 
 
-def _dispatch(args):
-    # Optional modules (project/runtime/dispatch/installer) register their
-    # subcommands via register_commands(subparsers) and attach a handler to
-    # the parsed args with parser.set_defaults(<OPTIONAL_HANDLER_ATTR>=handler).
-    # Such handlers run before core task-service wiring so commands like `init`
-    # work on a not-yet-initialized root. Handler contract: fn(args) -> JSON-encodable
-    # result, raising DomainError (or an exception exposing .code/.message)
-    # on failure.
-    handler = getattr(args, OPTIONAL_HANDLER_ATTR, None)
-    if handler is not None:
-        return handler(args)
-    if (args.command == "extension" and not args.project
-            and find_project_root(Path.cwd(), strict_worktree_errors=True) is None):
-        # Session-only extension authorization: no project metadata exists and
-        # none may be created implicitly. Validation of scope/members still
-        # runs through the service layer without touching the filesystem.
-        if args.extension_command == "list":
-            return {"extensions": sorted(EXTENSIONS), "persistence": "session_only", "active": []}
-        if args.confirmation:
-            source = _json_file(args.confirmation, "confirmation")
-        elif getattr(args, "confirm_user", False):
-            # Explicit user-command channel; the host invocation reference is
-            # recorded so the authorization stays traceable in-session.
-            source = {"source_id": args.invocation or "cli", "type": "command", "at": "session", "actor": _actor(args, "user"), "reference": args.invocation or "interactive-cli", "quote": "", "scope": "extension", "validates": "session"}
-        else:
-            raise DomainError("confirmation_required", "Use --confirmation FILE or --confirm-user with a traceable invocation", status=3)
-        if args.extension_command == "enable":
-            # Session-only authorization: validate scope/members without any
-            # filesystem or project metadata.
-            validator = TaskService.__new__(TaskService)
-            validator.clock = _static_clock
-            record = validator.enable_extension(None, authorization={"id": args.id, "scope": args.scope, "included": args.include, "excluded": args.exclude, "reason": args.reason, "source": source}, actor=_actor(args, "user"))
-            # A-009: when a session id is declared, persist the record into
-            # the session grants store so the worker-context hook can read it
-            # back on host dispatches whose payload carries no extensions
-            # array. Without a session id the record stays in this process's
-            # return value (legacy behavior).
-            if getattr(args, "session", None):
-                runtime = Path(args.runtime_root).expanduser().resolve() if getattr(args, "runtime_root", None) else None
-                user_home = Path(args.user_data_root).expanduser().resolve() if getattr(args, "user_data_root", None) else None
-                if user_home is None and runtime is None:
-                    user_home = Path.home() / ".fstar"
-                # The store needs an initialized project for the runtime slot;
-                # outside a project the record stays process-local (honest
-                # degradation, same as before).
-                project = find_project_root(Path(args.project) if getattr(args, "project", None) else Path.cwd(), strict_worktree_errors=False)
-                if project is not None:
-                    TaskStore(project, user_home=user_home, runtime_root=runtime).set_session_grants(args.session, [record["authorization"]])
-            return record
-        if args.extension_command == "disable" and getattr(args, "session", None):
-            # Mirror the store: a disable removes the matching package record.
-            project = find_project_root(Path(args.project) if getattr(args, "project", None) else Path.cwd(), strict_worktree_errors=False)
-            if project is not None:
-                runtime = Path(args.runtime_root).expanduser().resolve() if getattr(args, "runtime_root", None) else None
-                user_home = Path(args.user_data_root).expanduser().resolve() if getattr(args, "user_data_root", None) else None
-                if user_home is None and runtime is None:
-                    user_home = Path.home() / ".fstar"
-                store = TaskStore(project, user_home=user_home, runtime_root=runtime)
-                remaining = [item for item in store.read_session_grants(args.session) if item.get("id") != args.id]
-                store.set_session_grants(args.session, remaining)
-        return {"id": args.id, "disabled": True, "persistence": "session_only", "source": source}
-    service = _service(args)
-    store = service.store
-    evidence = service.evidence
-    if args.command == "task":
-        if args.task_command == "create":
-            related = _json_file(args.related, "related").get("related", []) if args.related else None
-            origin = _json_file(args.origin, "origin") if args.origin else None
-            return service.create(name=args.name, title=args.title, description=args.description, actor=_actor(args), parent=args.parent, related=related, origin=origin, session_id=args.session)
-        if args.task_command == "unarchive":
-            confirmation = _confirmation(args, service, ref)
-            return service.unarchive(ref, actor=_confirmation_actor(args, confirmation), confirmation=confirmation, reason=args.reason)
-        if args.task_command == "list":
-            if args.all:
-                return {"active": service.list_tasks(query=args.query), "archived": service.list_tasks(archived=True, query=args.query)}
-            return service.list_tasks(archived=args.archived, query=args.query)
-        if args.task_command == "locate":
-            if not (args.task or args.branch or args.session):
-                raise DomainError("task_required", "Locate needs a task ref, --branch, or --session", status=2)
-            return service.locate(ref=args.task, session_id=args.session,
-                                  branch=args.branch, worktree=args.worktree)
-        return service.current(args.session)
-    ref = _resolve_ref(args, store) if hasattr(args, "task") and args.command != "extension" else getattr(args, "task", None)
-    if args.command == "start":
-        confirmation = _confirmation(args, service, ref)
-        return service.start(ref, actor=_confirmation_actor(args, confirmation), confirmation=confirmation, session_id=args.session)
-    if args.command == "accept":
-        if getattr(args, "awaiting", False):
-            if getattr(args, "rework", False) or getattr(args, "unified", False) or getattr(args, "recheck", False):
-                raise DomainError("invalid_request", "--awaiting cannot be combined with --rework, --recheck, or --unified", status=2)
-            return service.enter_awaiting_acceptance(ref, actor=_actor(args))
-        if getattr(args, "recheck", False):
-            if getattr(args, "rework", False) or getattr(args, "unified", False):
-                raise DomainError("invalid_request", "--recheck cannot be combined with --rework or --unified", status=2)
-            return service.request_recheck(ref, actor=_actor(args), reason=args.reason)
-        if getattr(args, "rework", False):
-            confirmation = _confirmation(args, service, ref)
-            scope = _json_file(args.scope_file, "rework scope") if getattr(args, "scope_file", None) else None
-            return service.report_problem(ref, actor=_confirmation_actor(args, confirmation),
-                                         confirmation=confirmation, reason=args.reason, scope=scope)
-        confirmation = _confirmation(args, service, ref)
-        rule = _json_file(args.rule, "acceptance rule") if args.rule else None
-        actor = _confirmation_actor(args, confirmation)
-        if getattr(args, "unified", False):
-            return service.accept_unified(ref, actor=actor, confirmation=confirmation, rule=rule)
-        return service.accept(ref, actor=actor, confirmation=confirmation, rule=rule)
-    if args.command == "archive":
-        confirmation = _confirmation(args, service, ref)
-        return service.archive(ref, actor=_confirmation_actor(args, confirmation), confirmation=confirmation, operation_id=args.operation_id, workflow=args.workflow)
-    if args.command == "drop":
-        confirmation = _confirmation(args, service, ref)
-        return service.drop(ref, actor=_confirmation_actor(args, confirmation), confirmation=confirmation, reason=args.reason, disposition=args.disposition, action=args.action)
-    if args.command == "state":
-        if args.state_command == "show":
-            return service.state(ref)
-        if args.state_command == "set-status":
-            return service.set_status(ref, actor=_actor(args), status=args.status, reason=args.reason)
-        if args.state_command == "set-work-item":
-            return service.set_work_item(ref, actor=_actor(args), item={"id": args.id, "state": args.state, "summary": args.summary, "evidence_refs": args.evidence})
-        if args.state_command == "set-next":
-            return service.set_next_step(ref, actor=_actor(args), condition=args.condition, action=args.action)
-        if args.state_command == "add-deliverable":
-            return service.register_deliverable(ref, actor=_actor(args), entry={"name": args.name, "path": args.path, "format": args.format, "criteria_refs": args.criteria, "version": args.version})
-        raise DomainError("unknown_command", "Unknown state command")
-    if args.command == "continue":
-        confirmation = _confirmation(args, service, ref) if args.action in {"replan", "reopen", "rework"} else None
-        if args.action == "unblock":
-            return service.set_blocked(ref, actor=_actor(args), reason=None, workflow_recovery=args.workflow)
-        scope = _json_file(args.scope_file, "rework scope") if args.action == "rework" and getattr(args, "scope_file", None) else None
-        return service.continue_task(ref, session_id=args.session, action=args.action, actor=_confirmation_actor(args, confirmation), confirmation=confirmation, reason=args.reason, workflow=args.workflow, scope=scope)
-    if args.command == "extension":
-        if args.extension_command == "list":
-            return {"available": sorted(EXTENSIONS), "active": store.read(ref)["extensions"] if ref else [], "persistence": "task" if ref else "session_only"}
-        source = _confirmation(args, service, ref) if ref else _json_file(args.confirmation, "confirmation")
-        if args.extension_command == "enable":
-            return service.enable_extension(ref, authorization={"id": args.id, "scope": args.scope, "included": args.include, "excluded": args.exclude, "reason": args.reason, "source": source}, actor=_confirmation_actor(args, source))
-        return service.disable_extension(ref, extension_id=args.id, authorization=source, actor=_confirmation_actor(args, source))
-    if args.command == "review":
-        if args.review_command == "record":
-            record = _json_file(args.record, "review")
-            return service.record_review(ref, record=record, actor=_confirmation_actor(args, record.get("source")))
-        return service.list_reviews(ref)
-    if args.command == "evidence":
-        return evidence.invalidate(ref, file=args.file, actor=_actor(args))
-    if args.command == "correction":
-        if args.correction_command == "record":
-            record = _json_file(args.record, "correction record")
-            return service.record_correction(ref, record=record, actor=_confirmation_actor(args, record.get("source")))
-        return service.list_corrections(ref)
-    if args.command == "acceptance":
-        return evidence.acceptance_status(ref)
-    raise DomainError("unknown_command", "Unknown command")
+def _inbox_open(store: TaskStore):
+    return lambda: inbox.has_open(store.user_home, _inbox_project(store))
 
 
-def _register_optional(subparsers, module_name: str) -> None:
-    qualified = "fstar.%s" % module_name
+def _maybe_ref(args, store: TaskStore, service: TaskService) -> Optional[str]:
+    """Which task the command acts on: --task, the session pointer, or the
+    single open top-level task. None means the no-task mode path."""
+    if getattr(args, "task", None):
+        return args.task
+    pointer = store.current(getattr(args, "session", None))
+    if pointer:
+        return pointer["task_id"]
+    open_tasks = [task for task, _ in service.top_level() if not task.get("dropped")]
+    if len(open_tasks) == 1:
+        return open_tasks[0]["name"]
+    if not open_tasks:
+        return None
+    raise DomainError("task_ambiguous", "Several open tasks; pass --task",
+                      {"tasks": [t["name"] for t in open_tasks]}, status=2)
+
+
+def _require_ref(args, store: TaskStore, service: TaskService) -> str:
+    ref = _maybe_ref(args, store, service)
+    if ref is None:
+        raise DomainError("task_required", "No open task; run `fstar task create` first", status=3)
+    return ref
+
+
+def _require_mode_state(store: TaskStore) -> dict:
+    state = modes.load(store)
+    if state is None:
+        raise DomainError("no_mode", "No mode is selected; run `fstar mode <mode>` first", status=3)
+    return state
+
+
+def _quick_verify_ok(record) -> bool:
+    results = (record or {}).get("results") or []
+    return bool(results) and all(r.get("exit") == 0 for r in results)
+
+
+# --- workflow commands ------------------------------------------------------
+
+def _cmd_mode(args, store: TaskStore) -> dict:
+    if args.clear:
+        return {"cleared": modes.clear(store)}
+    if not args.mode:
+        raise DomainError("mode_required", "Choose one: discuss, quick, fix, full (or --clear)", status=2)
+    state = modes.set_mode(store, args.mode, quote=args.quote, goal=args.goal,
+                           criteria=args.criterion, session=args.session)
+    return {"mode": state["mode"], "phase": state["phase"], "goal": state.get("goal"),
+            "criteria": len(state.get("criteria") or [])}
+
+
+def _cmd_confirm(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    if ref is not None:
+        return service.confirm(ref, args.item, quote=args.quote, keep=args.keep)
+    state = _require_mode_state(store)
+    if args.item != "goal":
+        raise DomainError("unknown_confirmation",
+                          "Without a task the only confirmation item is goal",
+                          {"item": args.item}, status=2)
+    entry = confirm_mod.record(state, "goal", args.quote, modes.goal_fingerprint(state))
+    modes.save(store, state)
+    return entry
+
+
+def _cmd_next(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    if ref is not None:
+        return service.next(ref, config=_config(store), inbox_open=_inbox_open(store))
+    _require_mode_state(store)
+    return modes.next_phase(store, verify_ok=_quick_verify_ok)
+
+
+def _cmd_return(args, store, service) -> dict:
+    return service.return_to(_require_ref(args, store, service), args.phase,
+                             reason=args.reason or "", quote=args.quote or "")
+
+
+def _cmd_verify(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    timeout = paths.verify_timeout(_config(store))
+    if ref is not None:
+        task, directory = service.load(ref)
+        if task["phase"] not in ("work", "accept"):
+            raise DomainError("not_in_work_or_accept", "verify runs in work or accept",
+                              {"phase": task["phase"]}, status=3)
+        prd = directory / "prd.md"
+        criteria = verify_mod.parse_criteria(prd.read_text(encoding="utf-8")) if prd.is_file() else []
+        result = verify_mod.run(task, criteria, project_root=store.project_root,
+                                timeout=timeout, task_dir=directory,
+                                only=args.only, baseline=args.baseline)
+        service.save(directory, task)
+    else:
+        state = _require_mode_state(store)
+        if state["phase"] not in ("work", "accept"):
+            raise DomainError("not_in_work_or_accept", "verify runs in work or accept",
+                              {"phase": state["phase"]}, status=3)
+        result = verify_mod.run(state, state.get("criteria") or [], project_root=store.project_root,
+                                timeout=timeout, only=args.only, baseline=args.baseline)
+        modes.save(store, state)
+    if result.get("passed") is False:
+        raise DomainError("verify_failed", "Acceptance criteria failed",
+                          {"failed": result.get("failed") or [],
+                           "results": [{"id": r["id"], "exit": r["exit"]} for r in result.get("results") or []]},
+                          status=3)
+    return result
+
+
+def _cmd_accept(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    if ref is not None:
+        return service.accept(ref, args.quote, config=_config(store))
+    # No-task mode: accept is the user's confirmation of the outcome; the
+    # following next_phase clears mode.json (design 5.5).
+    state = _require_mode_state(store)
+    confirm_mod.record(state, "accept", args.quote, confirm_mod.digest(state.get("goal") or ""))
+    modes.save(store, state)
+    return modes.next_phase(store, verify_ok=_quick_verify_ok)
+
+
+def _cmd_drop(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    if ref is None and args.revive:
+        # A dropped task is invisible to the open-task heuristic; revive it
+        # when it is the only candidate left.
+        tasks = service.top_level()
+        if len(tasks) == 1:
+            ref = tasks[0][0]["name"]
+    if ref is None:
+        raise DomainError("task_required", "No open task; run `fstar task create` first", status=3)
+    return service.drop(ref, reason=args.reason or "", quote=args.quote or "", revive=args.revive)
+
+
+def _cmd_archive(args, store, service) -> dict:
+    return service.archive(_require_ref(args, store, service), inbox_open=_inbox_open(store))
+
+
+def _cmd_state(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    mode_state = modes.load(store)
+    out = {"task": None, "mode": mode_state["mode"] if mode_state else None,
+           "phase": None, "dropped": False, "agenda": None, "verify": None}
+    if ref is not None:
+        task, directory = service.load(ref)
+        out.update(task=task["name"], phase=task["phase"], dropped=bool(task.get("dropped")),
+                   subtask=is_subtask_dir(directory), title=task.get("title", ""))
+        prd = directory / "prd.md"
+        if prd.is_file():
+            try:
+                criteria = verify_mod.parse_criteria(prd.read_text(encoding="utf-8"))
+                out["verify"] = verify_mod.state(task, criteria, project_root=store.project_root, task_dir=directory)
+            except DomainError as exc:
+                # A malformed criteria line must not make `state` unusable.
+                out["verify"] = {"passed": False, "error": exc.code, "message": exc.message}
+        if task.get("agenda"):
+            out["agenda"] = agenda_mod.render(task)
+        return out
+    if mode_state is not None:
+        out["phase"] = mode_state["phase"]
+        out["goal"] = mode_state.get("goal")
+        try:
+            out["verify"] = verify_mod.state(mode_state, mode_state.get("criteria") or [],
+                                             project_root=store.project_root)
+        except DomainError as exc:
+            out["verify"] = {"passed": False, "error": exc.code, "message": exc.message}
+        if mode_state.get("agenda"):
+            out["agenda"] = agenda_mod.render(mode_state)
+    return out
+
+
+# --- task -------------------------------------------------------------------
+
+def _cmd_task_create(args, store, service) -> dict:
+    if args.fix:
+        mode = "fix"
+    else:
+        mode_state = modes.load(store)
+        if mode_state is None:
+            raise DomainError("no_mode", "Select a mode first: fstar mode full|fix", status=3)
+        if not modes.TABLE[mode_state["mode"]]["task"]:
+            raise DomainError("mode_needs_task",
+                              "%s does not create tasks" % mode_state["mode"], {"mode": mode_state["mode"]}, status=3)
+        mode = mode_state["mode"]
+    result = service.create(name=args.name, title=args.title, mode=mode,
+                            parent=args.parent, top=args.top, fix=args.fix,
+                            session=args.session)
+    # The task now carries mode and phase; mode.json would only shadow it.
+    modes.clear(store)
+    return result
+
+
+def _cmd_task(args, store, service) -> dict:
+    sub = args.task_command
+    if sub == "create":
+        return _cmd_task_create(args, store, service)
+    if sub == "list":
+        return [{"name": t["name"], "title": t.get("title", ""), "phase": t["phase"],
+                 "dropped": bool(t.get("dropped")), "archived": bool(t.get("archivedAt")),
+                 "branch": (t.get("git") or {}).get("branch", "")}
+                for t, _ in service.top_level()]
+    if sub == "locate":
+        return service.locate(branch=args.branch, ref=args.task)
+    ref = args.name or _require_ref(args, store, service)
+    if sub == "show":
+        task, directory = service.load(ref)
+        return {"task": task, "path": str(directory)}
+    if sub == "step":
+        return service.step(ref, args.step_id, args.state)
+    if sub == "rebind-branch":
+        return service.rebind_branch(ref, args.branch)
+    raise DomainError("unknown_command", "No such task subcommand", {"subcommand": sub}, status=2)
+
+
+# --- agenda -----------------------------------------------------------------
+
+def _cmd_agenda(args, store, service) -> dict:
+    ref = _maybe_ref(args, store, service)
+    if ref is not None:
+        task, directory = service.load(ref)
+        holder, persist = task, (lambda: service.save(directory, task))
+    else:
+        state = _require_mode_state(store)
+        holder, persist = state, (lambda: modes.save(store, state))
+    if args.agenda_command == "set":
+        agenda_mod.set_items(holder, args.titles)
+    elif args.agenda_command == "next":
+        agenda_mod.advance(holder)
+    persist()
+    return agenda_mod.render(holder)
+
+
+# --- knowledge ---------------------------------------------------------------
+
+def _cmd_note(args, store, service) -> dict:
+    project = _inbox_project(store)
+    if args.note_command == "add":
+        ref = _maybe_ref(args, store, service)
+        task_name = None
+        if ref is not None:
+            task, _ = service.load(ref)
+            task_name = task["name"]
+        line = inbox.add(store.user_home, quote=args.quote, project=project,
+                         task=task_name, scene=args.scene or "", everywhere=args.all)
+        return {"added": line}
+    if args.note_command == "list":
+        return inbox.items(store.user_home, project=project, include_all=True)
+    if args.note_command == "remove":
+        return {"removed": inbox.remove(store.user_home, project=project,
+                                        line=args.line, everywhere=args.all)}
+    # apply
+    if not (args.quote or "").strip():
+        raise DomainError("quote_required", "note apply needs the user's confirmation (--quote)", status=3)
     try:
-        spec = importlib.util.find_spec(qualified)
-    except (ImportError, ValueError):
-        return
-    if spec is None:
-        return
-    module = __import__(qualified, fromlist=["register_commands"])
-    register = getattr(module, "register_commands", None)
-    if register:
-        before = {id(sub) for sub in subparsers.choices.values()}
-        register(subparsers)
-        for name, sub in subparsers.choices.items():
-            if id(sub) in before:
-                continue
-            defaults = sub._defaults.get(OPTIONAL_HANDLER_ATTR)
-            if defaults is None and sub._defaults.get("_fstar_project_handler") is not None:
-                # Bridge the layout module's existing convention into the
-                # generic optional-handler key without editing layout files.
-                sub._defaults[OPTIONAL_HANDLER_ATTR] = sub._defaults["_fstar_project_handler"]
-                defaults = sub._defaults[OPTIONAL_HANDLER_ATTR]
-            if defaults is None:
-                raise DomainError("optional_module_invalid", "Optional module %s registered command %s without a handler" % (module_name, name))
+        proposal = json.loads(Path(args.proposal).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise DomainError("invalid_json_file", "Cannot read the proposal file",
+                          {"path": args.proposal, "reason": str(exc)}, status=2)
+    if not isinstance(proposal, list):
+        raise DomainError("invalid_json_file", "The proposal file must hold a list of entries", status=2)
+    user_dir = paths.user_knowledge_path(store.user_home)
+    project_dir = paths.knowledge_path(store.fstar_root)
+    gate = knowledge.quality_gate(proposal, user_dir=user_dir, project_dir=project_dir,
+                                  always_budget=ALWAYS_BUDGET)
+    if gate["rejected"]:
+        raise DomainError("knowledge_rejected", "The proposal did not pass the quality gate",
+                          {"problems": gate["rejected"]}, status=3)
+    written = knowledge.apply(gate["accepted"], user_dir=user_dir, project_dir=project_dir,
+                              lock=store.transaction)
+    return {"written": written, "warnings": gate.get("warnings") or [], "hash": gate.get("hash")}
+
+
+# --- vault -------------------------------------------------------------------
+
+def _cmd_export(args, store) -> dict:
+    return vault.export(store.user_home, Path(args.target).expanduser())
+
+
+def _cmd_import(args, store) -> dict:
+    source = Path(args.source).expanduser()
+    if not source.exists():
+        raise DomainError("file_not_found", "No such vault archive", {"path": str(source)}, status=2)
+    if not zipfile.is_zipfile(source):
+        text = str(source)
+        if text.startswith(("git@", "http://", "https://", "ssh://")) and not (store.user_home / ".git").exists():
+            clone = subprocess.run(["git", "clone", "--quiet", text, str(store.user_home)],
+                                   capture_output=True, text=True, timeout=300)
+            if clone.returncode != 0:
+                raise DomainError("vault_clone_failed", "git clone failed", {"output": clone.stderr[-1000:]})
+            vault.ensure_ignore(store.user_home)
+            return {"cloned": text, "path": str(store.user_home)}
+        raise DomainError("vault_invalid", "Not a vault archive (or a git URL for a first import)",
+                          {"path": text}, status=2)
+    plan = vault.plan_import(store.user_home, source)
+    if plan["conflicts"]:
+        decisions = {}
+        for item in args.decision or []:
+            name, _, choice = item.partition("=")
+            decisions[name] = choice
+        undecided = [c for c in plan["conflicts"] if decisions.get(c) not in ("keep", "take")]
+        if undecided:
+            raise DomainError("vault_conflicts", "Decide each conflict before importing",
+                              {"conflicts": undecided,
+                               "hint": "rerun with --decision <path>=keep|take for each"}, status=3)
+        return vault.apply_import(store.user_home, plan, decisions=decisions)
+    return vault.apply_import(store.user_home, plan)
+
+
+def _cmd_sync(args, store) -> dict:
+    if not args.yes:
+        return {"plan": vault.sync_plan(store.user_home)}
+    remote = vault.sync_plan(store.user_home)["remote"]
+    private = vault.check_private(remote)
+    result = vault.sync(store.user_home, confirmed=True, private=private)
+    if private is None:
+        result["warning"] = "gh could not verify the repository is private; checked manually: %s" % remote
+    return result
+
+
+# --- host bridge --------------------------------------------------------------
+
+def _cmd_hook(args) -> int:
+    from . import agents
+    return agents.__main__.main([args.hook_name])
+
+
+# --- init / rebind (project skeleton; S12 adds --host-memory and migrate) ----
+
+def _cmd_init(args) -> dict:
+    from .core import project
+    target = Path(args.path).expanduser().resolve() if args.path else Path.cwd()
+    user_home = Path(args.user_data_root).expanduser().resolve() if getattr(args, "user_data_root", None) \
+        else Path.home() / ".fstar"
+    result = project.initialize_project(target, user_home, storage=args.storage,
+                                        dry_run=args.dry_run, force_separate=args.force_separate)
+    # Fill in the 0.15 skeleton next to whatever initialize_project kept;
+    # init_skeleton never overwrites an existing file.
+    store = TaskStore(target, user_home=user_home)
+    skeleton = paths.init_skeleton(store.fstar_root, store.project_id)
+    return {"root": str(result.root), "created": [str(p) for p in result.created],
+            "preserved": [str(p) for p in result.preserved],
+            "warnings": [w.message for w in result.warnings],
+            "skeleton_added": [str(p) for p in skeleton],
+            "storage": store.storage_mode, "schema": paths.read_schema(store.fstar_root)}
+
+
+def _cmd_rebind(args) -> dict:
+    from .core.project import _handle_rebind
+    result = _handle_rebind(args)
+    return result if isinstance(result, dict) else {"result": result}
+
+
+# --- parser --------------------------------------------------------------------
+
+def _add_target(parser):
+    parser.add_argument("--task", help="task name; defaults to the session pointer or the single open task")
+
+
+def register_core_commands(subparsers) -> None:
+    mode = subparsers.add_parser("mode")
+    mode.add_argument("mode", nargs="?", choices=list(modes.ORDER))
+    mode.add_argument("--goal")
+    mode.add_argument("--criterion", action="append", default=[], metavar="结果 => 命令")
+    mode.add_argument("--quote")
+    mode.add_argument("--clear", action="store_true")
+    mode.set_defaults(handler=_cmd_mode)
+
+    confirm = subparsers.add_parser("confirm")
+    confirm.add_argument("item")
+    confirm.add_argument("--quote", required=True)
+    confirm.add_argument("--keep", action="append", default=[], help="paths kept by a commit plan")
+    _add_target(confirm)
+    confirm.set_defaults(handler=_cmd_confirm)
+
+    nxt = subparsers.add_parser("next")
+    _add_target(nxt)
+    nxt.set_defaults(handler=_cmd_next)
+
+    back = subparsers.add_parser("return")
+    back.add_argument("phase", choices=["clarify", "plan", "work", "accept"])
+    back.add_argument("--reason", required=True)
+    back.add_argument("--quote", required=True)
+    _add_target(back)
+    back.set_defaults(handler=_cmd_return)
+
+    verify = subparsers.add_parser("verify")
+    verify.add_argument("--only", action="append", default=[], metavar="ID")
+    verify.add_argument("--baseline", action="store_true")
+    _add_target(verify)
+    verify.set_defaults(handler=_cmd_verify)
+
+    accept = subparsers.add_parser("accept")
+    accept.add_argument("--quote", required=True)
+    _add_target(accept)
+    accept.set_defaults(handler=_cmd_accept)
+
+    drop = subparsers.add_parser("drop")
+    drop.add_argument("--reason")
+    drop.add_argument("--quote")
+    drop.add_argument("--revive", action="store_true")
+    _add_target(drop)
+    drop.set_defaults(handler=_cmd_drop)
+
+    archive = subparsers.add_parser("archive")
+    _add_target(archive)
+    archive.set_defaults(handler=_cmd_archive)
+
+    state = subparsers.add_parser("state")
+    _add_target(state)
+    state.set_defaults(handler=_cmd_state)
+
+    task = subparsers.add_parser("task")
+    task_sub = task.add_subparsers(dest="task_command", required=True)
+    create = task_sub.add_parser("create")
+    create.add_argument("name")
+    create.add_argument("title")
+    create.add_argument("--parent")
+    create.add_argument("--top", action="store_true")
+    create.add_argument("--fix", action="store_true")
+    task_sub.add_parser("list")
+    show = task_sub.add_parser("show")
+    show.add_argument("name", nargs="?")
+    locate = task_sub.add_parser("locate")
+    locate.add_argument("--branch")
+    locate.add_argument("--task")
+    step = task_sub.add_parser("step")
+    step.add_argument("step_id")
+    step.add_argument("state", choices=["todo", "doing", "done"])
+    step.add_argument("name", nargs="?")
+    rebind_branch = task_sub.add_parser("rebind-branch")
+    rebind_branch.add_argument("branch")
+    rebind_branch.add_argument("name", nargs="?")
+    task.set_defaults(handler=_cmd_task)
+
+    agenda = subparsers.add_parser("agenda")
+    agenda_sub = agenda.add_subparsers(dest="agenda_command", required=True)
+    agenda_set = agenda_sub.add_parser("set")
+    agenda_set.add_argument("titles", nargs="+")
+    agenda_sub.add_parser("next")
+    agenda_sub.add_parser("show")
+    _add_target(agenda)
+    agenda.set_defaults(handler=_cmd_agenda)
+
+    note = subparsers.add_parser("note")
+    note_sub = note.add_subparsers(dest="note_command", required=True)
+    note_add = note_sub.add_parser("add")
+    note_add.add_argument("quote")
+    note_add.add_argument("--scene", default="")
+    note_add.add_argument("--all", action="store_true", help="record under _all.md instead of this project")
+    note_sub.add_parser("list")
+    note_remove = note_sub.add_parser("remove")
+    note_remove.add_argument("line", type=int)
+    note_remove.add_argument("--all", action="store_true")
+    note_apply = note_sub.add_parser("apply")
+    note_apply.add_argument("proposal")
+    note_apply.add_argument("--quote", required=True)
+    note.set_defaults(handler=_cmd_note)
+
+    export = subparsers.add_parser("export")
+    export.add_argument("target")
+    export.set_defaults(handler=_cmd_export)
+
+    imp = subparsers.add_parser("import")
+    imp.add_argument("source")
+    imp.add_argument("--decision", action="append", default=[], metavar="path=keep|take")
+    imp.set_defaults(handler=_cmd_import)
+
+    sync = subparsers.add_parser("sync")
+    sync.add_argument("--yes", action="store_true")
+    sync.set_defaults(handler=_cmd_sync)
+
+    hook = subparsers.add_parser("hook")
+    hook.add_argument("hook_name", choices=["session-context", "prompt-context", "pre-tool",
+                                            "worker-result", "turn-end"])
+    hook.set_defaults(handler=_cmd_hook, passthrough=True)
+
+    init = subparsers.add_parser("init")
+    init.add_argument("path", nargs="?", default=".")
+    init.add_argument("--storage", choices=["project-shared", "project-local", "user-directory"])
+    init.add_argument("--force-separate", action="store_true")
+    init.add_argument("--dry-run", action="store_true")
+    init.set_defaults(handler=_cmd_init)
+
+    rebind = subparsers.add_parser("rebind")
+    rebind.add_argument("path")
+    rebind.set_defaults(handler=_cmd_rebind)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="fstar")
+    parser = argparse.ArgumentParser(prog="fstar", description="fstar workflow")
     parser.add_argument("--project")
-    parser.add_argument("--session")
     parser.add_argument("--user-data-root")
     parser.add_argument("--runtime-root")
+    parser.add_argument("--session")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--actor")
-    parser.add_argument("--actor-role", choices=("user", "agent", "coordinator", "implement", "check", "steward"))
     subparsers = parser.add_subparsers(dest="command", required=True)
     register_core_commands(subparsers)
-    # Optional modules after the package restructure: full dotted module
-    # paths relative to the fstar package (design §2.6). Bootstrap's generic
-    # branch imports fstar.<name>, so top-level modules stay single-segment.
-    for module in ("core.project", "agents", "core.dispatch", "install.installer",
-                   "core.crossproject", "install.global_resources",
-                   "plugins.registry.magpie"):
-        _register_optional(subparsers, module)
     return parser
 
 
-def _version_requested(argv: Optional[list]) -> bool:
-    """True when argv asks for --version as the top-level flag (B-14).
-
-    Only a bare ``--version`` counts; occurrences after a subcommand keyword
-    (or after ``--``) may belong to that subcommand's own arguments and are
-    ignored, so ``--version`` values of subcommand flags never trigger it.
-    """
-    tokens = list(sys.argv[1:] if argv is None else argv)
-    for token in tokens:
-        if token == "--":
-            return False
-        if token.startswith("-") and token != "-":
-            if token == "--version":
-                return True
-            continue
-        # First positional token: a subcommand keyword; --version after it
-        # belongs to the subcommand's own parser.
-        return False
-    return False
-
-
 def main(argv=None) -> int:
-    if _version_requested(argv):
-        # B-14: `fstar --version` is an alias for `fstar version`. The flag is
-        # intercepted BEFORE argparse because the subparsers are required and
-        # would otherwise exit 2; argparse's action="version" has the same
-        # conflict. Equivalent output to the installer's version command.
-        from .install.installer import roots_from_args, version_report
-
-        tokens = list(sys.argv[1:] if argv is None else argv)
-        overrides = {}
-        for index in range(len(tokens) - 1):
-            if tokens[index] in ("--project", "--user-data-root", "--runtime-root"):
-                overrides[tokens[index][2:].replace("-", "_")] = tokens[index + 1]
-
-        class _VersionArgs:
-            user_data_root = overrides.get("user_data_root")
-            runtime_root = overrides.get("runtime_root")
-            project = overrides.get("project")
-            host_root = []
-            user_level = False
-
-        print(json.dumps(version_report(roots=roots_from_args(_VersionArgs())), ensure_ascii=False, indent=2, default=str))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--version"]:
+        from . import CLI_VERSION
+        print("fstar %s" % CLI_VERSION)
         return 0
     parser = build_parser()
     args = parser.parse_args(argv)
-    _STDIN_DOCUMENT.update(consumed=False, value=None)
+    handler = getattr(args, "handler", None)
+    if handler is None:
+        for name in (OPTIONAL_HANDLER_ATTR, "_fstar_project_handler"):
+            handler = getattr(args, name, None)
+            if handler is not None:
+                break
+    if handler is None:
+        print("fstar: no_handler: %s" % getattr(args, "command", "?"), file=sys.stderr)
+        return 2
     try:
-        json_fields = ("payload", "result", "confirmation", "check_evidence",
-                       "record", "scope_file", "rule", "plan_items")
-        consumers = sum((value.count("-") if isinstance(value, list) else value == "-")
-                        for value in (getattr(args, field, None) for field in json_fields))
-        if consumers > 1:
-            raise DomainError("stdin_document_reuse",
-                              "Only one JSON input may use '-' per invocation; use files for the others",
-                              {"consumers": consumers}, status=2)
-        result = _dispatch(args)
+        # The store is created only for handlers that need it: `hook` must
+        # pass through in an uninitialized project (A-015).
+        takes = set(inspect.signature(handler).parameters)
+        kwargs = {"args": args}
+        if "store" in takes or "service" in takes:
+            store = _store(args)
+            kwargs["store"] = store
+            if "service" in takes:
+                kwargs["service"] = TaskService(store)
+        result = handler(**kwargs)
+        if isinstance(result, int):
+            return result
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str) if args.json else _human(result))
         return 0
     except DomainError as exc:
-        try:
-            _attach_foreign_candidates(args, exc)
-        except Exception:
-            # Hint enrichment is advisory: a failure to collect candidates
-            # must never change the original error code, message, or status.
-            pass
-        if args.json:
+        if getattr(args, "json", False):
             print(json.dumps(exc.as_dict(), ensure_ascii=False), file=sys.stderr)
         else:
             print("fstar: %s: %s" % (exc.code, exc.message), file=sys.stderr)
@@ -568,24 +602,16 @@ def main(argv=None) -> int:
                 print(json.dumps(exc.details, ensure_ascii=False), file=sys.stderr)
         return exc.status
     except OSError as exc:
-        error = {"error": {"code": "io_error", "message": str(exc), "details": {}}}
-        print(json.dumps(error) if args.json else "fstar: io_error: %s" % exc, file=sys.stderr)
+        print("fstar: io_error: %s" % exc, file=sys.stderr)
         return 1
-    except Exception as exc:  # optional-module errors expose code/message
-        code = getattr(exc, "code", None)
-        if code:
-            details = {"path": str(getattr(exc, "path", ""))} if getattr(exc, "path", None) else {}
-            if args.json:
-                print(json.dumps({"error": {"code": str(code), "message": str(getattr(exc, "message", exc)), "details": details}}, ensure_ascii=False), file=sys.stderr)
-            else:
-                print("fstar: %s: %s" % (code, getattr(exc, "message", exc)), file=sys.stderr)
-                if details:
-                    print(json.dumps(details, ensure_ascii=False), file=sys.stderr)
-            return 2
-        raise
 
 
 def _human(result) -> str:
     if isinstance(result, list):
-        return "\n".join("%s\t%s\t%s" % (x.get("name", ""), x.get("phase", ""), x.get("title", "")) if isinstance(x, dict) else str(x) for x in result) or "No results."
+        if not result:
+            return "(empty)"
+        if all(isinstance(x, dict) for x in result):
+            return "\n".join("  ".join("%s" % v for k, v in x.items() if not isinstance(v, (dict, list)))
+                             or str(x) for x in result)
+        return "\n".join(str(x) for x in result)
     return json.dumps(result, ensure_ascii=False, indent=2, default=str)

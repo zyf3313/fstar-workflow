@@ -1,170 +1,120 @@
-"""Plugin interface tests (P-003, design §3.4, criteria A-002).
-
-Three scenarios:
-  a) get_plugin("magpie") returns an instance implementing the base
-     interface, and the registry discovery is the explicit curated list;
-  b) the detect -> assist_install(choice="skip") -> bind smoke chain with
-     fake binary injection (the same fake pattern test_magpie.py uses);
-  c) a plugin raising degrades without failing the caller.
-"""
+"""A-019: PLUGIN.md cards parse, detect read-only, hint per phase, and scripts need trust."""
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
+from fstar.core.models import DomainError
+from fstar.plugins import cards
 
-from fstar import plugins  # noqa: E402
-from fstar.plugins import (BindResult, DetectResult, InstallResult,  # noqa: E402
-                           Plugin, get_plugin, valid_choice)
-from fstar.plugins.registry import PLUGIN_REGISTRY  # noqa: E402
+CARD = """---
+name: codegraph
+description: 代码知识图谱
+cli: codegraph --version
+mcp: codegraph
+phases: clarify,plan
+install: https://example.invalid/codegraph
+---
 
+## clarify
+查代码结构先用 codegraph_explore。
 
-class PluginCase(unittest.TestCase):
-    def setUp(self) -> None:
-        import shutil
-
-        self.tmp = Path(tempfile.mkdtemp(prefix="fstar-plugins-"))
-        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
-        self.user_root = self.tmp / "user" / ".fstar"
-        self.user_root.mkdir(parents=True)
-        self.skills_root = self.tmp / "bundle" / "skills"
-        self.agents_source = self.tmp / "home" / ".agents" / "skills"
-
-    def _fake_binary(self, version: str = "0.1.4582") -> Path:
-        """A fake Magpie CLI answering --version only (see test_magpie.py)."""
-        binary = self.tmp / "fake bin" / "magpie"
-        binary.parent.mkdir(parents=True, exist_ok=True)
-        binary.write_text("#!/usr/bin/env python3\nimport sys\n"
-                          "print(%r)\n" % version, encoding="utf-8")
-        binary.chmod(0o755)
-        return binary
-
-    def _stage_skill(self, name: str, content: str = "fstar skill\n") -> Path:
-        target = self.skills_root / name / "SKILL.md"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-        return target
+## plan
+改动前用 codegraph_impact 看影响面。
+"""
 
 
-class TestRegistry(PluginCase):
-    def test_factory_returns_the_magpie_plugin(self):
-        plugin = get_plugin("magpie")
-        self.assertIsInstance(plugin, Plugin)
-        self.assertEqual(plugin.name, "magpie")
-        self.assertTrue(plugin.version)
-        self.assertEqual(tuple(plugin.capabilities), ("distribution",))
-
-    def test_registry_is_the_explicit_curated_list(self):
-        # The registry ships exactly one plugin this term (design §3), and
-        # the names are exactly the registered subpackages.
-        self.assertEqual(sorted(PLUGIN_REGISTRY), ["magpie"])
-
-    def test_unknown_plugin_raises_key_error(self):
-        with self.assertRaises(KeyError):
-            get_plugin("no-such-plugin")
+def write(directory: Path, name: str, text: str) -> Path:
+    path = directory / name / "PLUGIN.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
-class TestDetectAssistBind(PluginCase):
-    def test_detect_reports_the_injected_fake(self):
-        plugin = get_plugin("magpie")
-        binary = self._fake_binary(version="0.1.5000")
-        result = plugin.detect(user_root=self.user_root, binary=str(binary))
-        self.assertIsInstance(result, DetectResult)
-        self.assertTrue(result.available)
-        self.assertEqual(result.version, "0.1.5000")
-        self.assertEqual(result.binary, str(binary))
+class PluginTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.user, self.project, self.home = base / "user", base / "project", base / "home"
+        write(self.user, "codegraph", CARD)
 
-    def test_detect_without_a_binary_reports_absent(self):
-        # The suite guard redirects the real discovery; with no injection
-        # there is nothing to find, and detect must stay read-only.
-        plugin = get_plugin("magpie")
-        result = plugin.detect(user_root=self.user_root,
-                                discover=lambda: None)
-        self.assertFalse(result.available)
-        self.assertIn("not found", result.reason)
+    def test_parse(self):
+        card = cards.load_cards(None, self.user)["codegraph"]
+        self.assertEqual(card.phases(), ["clarify", "plan"])
+        self.assertIn("codegraph_explore", card.sections["clarify"])
 
-    def test_assist_install_skip_then_bind_smoke(self):
-        plugin = get_plugin("magpie")
-        binary = self._fake_binary()
-        # 1) detect: the tool is present.
-        detect = plugin.detect(user_root=self.user_root, binary=str(binary))
-        self.assertTrue(detect.available)
-        # 2) assist_install with the user's explicit "skip": no install
-        #    attempt, guidance only.
-        assist = plugin.assist_install(user_root=self.user_root, choice="skip")
-        self.assertIsInstance(assist, InstallResult)
-        self.assertEqual(assist.action, "skipped")
-        self.assertNotIn(str(self.tmp), str(assist.details))
-        # 3) bind: the additive library distribution runs through the same
-        #    unchanged route_skills code path with the injected binary.
-        self._stage_skill("fstar-plan")
-        bound = plugin.bind(user_root=self.user_root, action="route_skills",
-                            skills_root=self.skills_root,
-                            agents_source=self.agents_source,
-                            binary=str(binary))
-        self.assertIsInstance(bound, BindResult)
-        self.assertEqual(bound.action, "route_skills")
-        self.assertEqual(bound.payload.get("status"), "handed_over")
+    def test_invalid_cards(self):
+        for bad in ("---\nname: x\n---\n", "---\nname: x\ndescription: d\n---\n",
+                    "---\nname: x\ndescription: d\ncli: x\nphases: review\n---\n",
+                    "---\nname: x\ndescription: d\ncli: x\ncolor: red\n---\n"):
+            with self.assertRaises(DomainError):
+                cards.parse_card(bad, Path("PLUGIN.md"))
 
-    def test_assist_install_requires_an_explicit_choice(self):
-        plugin = get_plugin("magpie")
-        with self.assertRaises(ValueError):
-            plugin.assist_install(user_root=self.user_root, choice="install-it-for-me")
-        self.assertFalse(valid_choice("yes"))
-        self.assertTrue(valid_choice("install"))
-        self.assertTrue(valid_choice("skip"))
+    def test_project_card_overrides_user(self):
+        write(self.project, "codegraph", CARD.replace("代码知识图谱", "项目版"))
+        loaded = cards.load_cards(self.project, self.user)
+        self.assertEqual((loaded["codegraph"].meta["description"], loaded["codegraph"].level), ("项目版", "project"))
 
-    def test_bind_dispatches_to_the_concrete_functions(self):
-        plugin = get_plugin("magpie")
-        binary = self._fake_binary()
-        self._stage_skill("fstar-init", "init skill\n")
-        bound = plugin.bind(user_root=self.user_root, action="integrate",
-                            skills_root=self.skills_root,
-                            agents_source=self.agents_source,
-                            binary=str(binary))
-        self.assertEqual(bound.action, "integrate")
-        skills = {entry["skill"]: entry for entry in bound.payload.get("skills", [])}
-        self.assertIn("fstar-init", skills)
-        # The thin-facade contract: binding an unknown action is an error.
-        with self.assertRaises(ValueError):
-            plugin.bind(user_root=self.user_root, action="nope")
+    def test_any_form_counts_as_installed(self):
+        card = cards.load_cards(None, self.user)["codegraph"]
+        self.assertEqual(cards.detect(card, home=self.home, cli=lambda c: False, mcp=lambda n: True)["via"], ["mcp"])
+        self.assertFalse(cards.detect(card, home=self.home, cli=lambda c: False, mcp=lambda n: False)["installed"])
 
+    def test_mcp_detected_from_config_with_gateway_prefix(self):
+        self.home.mkdir()
+        (self.home / ".claude.json").write_text('{"mcpServers": {"magpie__codegraph": {}}}', encoding="utf-8")
+        card = cards.load_cards(None, self.user)["codegraph"]
+        self.assertEqual(cards.detect(card, home=self.home, cli=lambda c: False)["via"], ["mcp"])
 
-class TestDegradation(PluginCase):
-    def test_plugin_failure_degrades_instead_of_raising(self):
-        # The installer's rule (capability_adapters CLASS_FALLBACKS): a
-        # failing plugin must never fail the core flow. Callers wrap bind
-        # in the same degrade pattern; a raising plugin surfaces as an
-        # ordinary exception the caller catches and reports.
-        class BrokenPlugin:
-            name = "broken"
-            version = "1"
-            capabilities = ("distribution",)
+    def test_skill_detected_from_directory(self):
+        card = cards.parse_card("---\nname: g\ndescription: d\nskill: grill-me\nphases: clarify\n---\n\n## clarify\n先追问。\n", Path("PLUGIN.md"))
+        (self.home / ".claude" / "skills" / "grill-me").mkdir(parents=True)
+        (self.home / ".claude" / "skills" / "grill-me" / "SKILL.md").write_text("x", encoding="utf-8")
+        self.assertTrue(cards.detect(card, home=self.home, cli=lambda c: False)["installed"])
 
-            def detect(self, *, user_root, **kwargs):
-                raise RuntimeError("probe exploded")
+    def test_hints_only_for_installed_and_phase(self):
+        loaded = cards.load_cards(None, self.user)
+        cache = Path(self.tmp.name) / "plugins.json"
+        results = cards.installed(loaded, cache, detector=lambda c: {"name": c.name, "installed": True, "via": ["cli"], "level": c.level})
+        self.assertEqual([h["name"] for h in cards.phase_hints(loaded, results, "clarify")], ["codegraph"])
+        self.assertEqual(cards.phase_hints(loaded, results, "work"), [])
+        self.assertEqual(cards.phase_hints(loaded, {"codegraph": {"installed": False}}, "clarify"), [])
+        self.assertTrue(cache.is_file())
+        again = cards.installed(loaded, cache, detector=lambda c: self.fail("should use cache"))
+        self.assertTrue(again["codegraph"]["installed"])
 
-            def assist_install(self, *, user_root, choice, **kwargs):
-                raise RuntimeError("install exploded")
+    def test_scripts_need_trust_and_refingerprint(self):
+        card = cards.load_cards(None, self.user)["codegraph"]
+        scripts = card.directory / "scripts"
+        scripts.mkdir()
+        script = scripts / "check.sh"
+        script.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+        script.chmod(0o755)
+        trust = Path(self.tmp.name) / "trust.json"
+        with self.assertRaises(DomainError) as caught:
+            cards.run_script(card, "check.sh", trust_path=trust)
+        self.assertEqual(caught.exception.code, "plugin_script_untrusted")
+        cards.trust_script(card, "check.sh", quote="可以运行", trust_path=trust)
+        self.assertTrue(cards.run_script(card, "check.sh", trust_path=trust)["ok"])
+        script.write_text("#!/bin/sh\necho changed\n", encoding="utf-8")
+        with self.assertRaises(DomainError) as caught:
+            cards.run_script(card, "check.sh", trust_path=trust)
+        self.assertEqual(caught.exception.code, "plugin_script_changed")
 
-            def bind(self, *, user_root, **kwargs):
-                raise RuntimeError("bind exploded")
+    def test_script_timeout_degrades(self):
+        card = cards.load_cards(None, self.user)["codegraph"]
+        (card.directory / "scripts").mkdir()
+        slow = card.directory / "scripts" / "slow.sh"
+        slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
+        slow.chmod(0o755)
+        trust = Path(self.tmp.name) / "trust.json"
+        cards.trust_script(card, "slow.sh", quote="可以", trust_path=trust)
+        self.assertEqual(cards.run_script(card, "slow.sh", trust_path=trust, timeout=1)["reason"], "timeout")
 
-        broken = BrokenPlugin()
-        self.assertIsInstance(broken, Plugin)
-        try:
-            broken.bind(user_root=self.user_root)
-        except Exception as exc:  # the caller-side degrade pattern
-            reason = "plugin bind failed: %s" % exc
-        else:
-            self.fail("a broken plugin must surface its exception")
-        # The degrade outcome is a report, never a crash of the core flow.
-        self.assertIn("exploded", reason)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_script_outside_scripts_refused(self):
+        card = cards.load_cards(None, self.user)["codegraph"]
+        (card.directory / "scripts").mkdir()
+        with self.assertRaises(DomainError):
+            cards.trust_script(card, "../PLUGIN.md", quote="可以", trust_path=Path(self.tmp.name) / "t.json")

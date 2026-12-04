@@ -13,9 +13,17 @@ from pathlib import Path
 from typing import Iterator, Optional
 from uuid import UUID
 
-from .models import DomainError, validate_task
+from .models import DomainError, legacy_view, validate_task
 
-SCHEMA_VERSION = "1"
+
+def is_subtask_dir(task_dir: Path) -> bool:
+    """A task directory nested under a parent's subtasks/ folder."""
+    return Path(task_dir).parent.name == "subtasks"
+
+SCHEMA_VERSION = "2"
+# Discovery accepts schema 1 so `fstar migrate` can find 0.14 projects;
+# every read and write of tasks requires schema 2 (require_project).
+SUPPORTED_SCHEMAS = ("1", "2")
 POINTER_SCHEMA = "fstar.pointer.v1"
 POINTER_FILE = ".fstar-pointer.json"
 STORAGE_MODES = ("project-shared", "project-local", "user-directory")
@@ -52,16 +60,31 @@ def atomic_write_json(path: Path, data: dict) -> None:
             os.unlink(temporary)
 
 
+def _schema_ok(marker: Path) -> bool:
+    try:
+        return marker.is_file() and marker.read_text(encoding="utf-8").strip() in SUPPORTED_SCHEMAS
+    except OSError:
+        return False
+
+
+def schema_of(data_root: Path) -> Optional[str]:
+    marker = Path(data_root) / ".schema-version"
+    try:
+        return marker.read_text(encoding="utf-8").strip() if marker.is_file() else None
+    except OSError:
+        return None
+
+
 def _initialized_at(candidate: Path) -> bool:
     marker = candidate / ".fstar" / ".schema-version"
-    if marker.is_file() and marker.read_text(encoding="utf-8").strip() == SCHEMA_VERSION:
+    if _schema_ok(marker):
         return True
     pointer = candidate / POINTER_FILE
     if pointer.is_file() and not pointer.is_symlink():
         record = _read_pointer(pointer)
         if _pointer_path_matches(candidate, record):
             marker = _safe_pointer_data_root(candidate, record) / ".schema-version"
-            return marker.is_file() and marker.read_text(encoding="utf-8").strip() == SCHEMA_VERSION
+            return _schema_ok(marker)
     return False
 
 
@@ -739,7 +762,7 @@ def _rebind_registered_locked(registry: Path, source: Path, target: Path) -> dic
     entry = dict(record["projects"][project_id])
     data_root = Path(entry.get("data_root", "")).expanduser()
     marker = data_root / ".schema-version"
-    if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != SCHEMA_VERSION:
+    if not _schema_ok(marker):
         raise DomainError("rebind_data_root_missing",
                           "The registered data root is missing or unreadable",
                           {"project_id": project_id, "data_root": str(data_root)})
@@ -778,7 +801,7 @@ def locate_project(start: Path, user_home: Optional[Path] = None) -> dict:
             record = _read_pointer(pointer)
             data_root = _safe_pointer_data_root(candidate, record)
             marker = data_root / ".schema-version"
-            if marker.is_file() and marker.read_text(encoding="utf-8").strip() == SCHEMA_VERSION:
+            if _schema_ok(marker):
                 return {"found": True, "project_root": candidate, "data_root": data_root,
                         "storage_mode": record.get("mode") or "user-directory",
                         "project_id": record["project_id"], "via": "pointer"}
@@ -793,7 +816,7 @@ def locate_project(start: Path, user_home: Optional[Path] = None) -> dict:
         if not Path(path).is_dir():
             continue
         marker = Path(data_root) / ".schema-version"
-        if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != SCHEMA_VERSION:
+        if not _schema_ok(marker):
             continue
         return {"found": True, "project_root": Path(path), "data_root": Path(data_root),
                 "storage_mode": entry.get("storage_mode") or "user-directory",
@@ -996,7 +1019,7 @@ class TaskStore:
         return {"rebound": True, "project_root": str(target), "project_id": self.project_id,
                 "data_root": str(self.fstar_root)}
 
-    def require_project(self, *, moved_ok: bool = False) -> None:
+    def require_project(self, *, moved_ok: bool = False, legacy_ok: bool = False) -> None:
         if getattr(self, "moved_needs_rebind", False) and not moved_ok:
             raise DomainError("project_moved_needs_rebind",
                               "This project was initialized at another path; run the rebind "
@@ -1005,8 +1028,15 @@ class TaskStore:
         marker = self.fstar_root / ".schema-version"
         if not marker.is_file():
             raise DomainError("project_not_initialized", "No initialized fstar project found", {"project": str(self.project_root)})
-        if marker.read_text(encoding="utf-8").strip() != SCHEMA_VERSION:
+        version = marker.read_text(encoding="utf-8").strip()
+        if version not in SUPPORTED_SCHEMAS:
             raise DomainError("unsupported_schema", "Unsupported fstar schema version", {"path": str(marker)})
+        if version != SCHEMA_VERSION and not legacy_ok and not moved_ok:
+            # Moving a legacy project only rewrites the pointer and the
+            # registry; task data stays untouched, so rebind works pre-migration.
+            raise DomainError("schema_migration_required",
+                              "This project uses the 0.14 data schema; run `fstar migrate --to-schema 2` first",
+                              {"path": str(marker), "schema": version}, status=3)
 
     def _check_writable_layout(self) -> None:
         """Reject a store whose cached roots no longer describe this checkout."""
@@ -1077,13 +1107,15 @@ class TaskStore:
             raise DomainError("ambiguous_task", "Task reference is ambiguous", {"task": task_ref, "candidates": [str(x) for x in candidates]})
         return candidates[0]
 
-    def _read_path(self, path: Path) -> dict:
+    def _read_path(self, path: Path, *, legacy_ok: bool = False) -> dict:
         try:
             with path.open("r", encoding="utf-8") as stream:
                 data = json.load(stream)
         except (OSError, json.JSONDecodeError) as exc:
             raise DomainError("corrupt_task", "Cannot read task.json; repair the file before continuing", {"path": str(path), "reason": str(exc)})
-        validate_task(data)
+        if legacy_ok and "mode" not in data:
+            return legacy_view(data)
+        validate_task(data, subtask=is_subtask_dir(path.parent))
         return data
 
     def read(self, task_ref: str, *, archived: bool = False) -> dict:
@@ -1091,7 +1123,7 @@ class TaskStore:
 
     def write(self, task_dir: Path, data: dict, *, expected_hash: Optional[str] = None) -> None:
         self._check_writable_layout()
-        validate_task(data)
+        validate_task(data, subtask=is_subtask_dir(task_dir))
         resolved_parent = task_dir.parent.resolve()
         if not _inside(resolved_parent, self.fstar_root.resolve()):
             raise DomainError("unsafe_path", "Task path escapes project storage")

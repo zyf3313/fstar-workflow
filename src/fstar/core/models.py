@@ -220,9 +220,6 @@ def transition(task: dict, to_phase: str, *, now: Optional[str] = None, subtask:
              "phases advance one step at a time", {"from": task["phase"], "to": to_phase})
     previous, task["phase"] = task["phase"], to_phase
     event(task, "phase", now=now, **{"from": previous, "to": to_phase})
-    stamp = now or now_iso()
-    if to_phase == "accept" and task["mode"] == "fix" and subtask:
-        task["completedAt"] = stamp
     if to_phase == "archive":
-        task["completedAt"] = stamp
+        task["completedAt"] = now or now_iso()
     return task

@@ -53,6 +53,11 @@ def init_skeleton(data_root: Path, project_id: str) -> list:
     if not marker.exists():
         marker.write_text("%d\n" % 2, encoding="utf-8")
         created.append(marker)
+    elif read_schema(data_root) == 1 and not any((data_root / TASKS_DIR).rglob("task.json")):
+        # A data root that never held a task is trivially schema 2: a fresh
+        # 0.15 init rewrites the 0.14 marker instead of demanding a migration.
+        marker.write_text("%d\n" % 2, encoding="utf-8")
+        created.append(marker)
     config = data_root / CONFIG_NAME
     if not config.exists():
         config.write_text("schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"%s\"\nverify_timeout: %d\n"

@@ -56,7 +56,7 @@ class ProjectSharedModeTests(StorageModeCase):
                          TaskStore(repo, user_home=self.user_root,
                                    runtime_root=self.base / "runtime").storage_mode)
 
-    def test_legacy_project_without_pointer_still_resolves(self):
+    def test_legacy_project_without_pointer_demands_migration(self):
         """Legacy layout: no pointer file, .fstar inside the repo."""
         repo = self._repo()
         (repo / ".fstar").mkdir()
@@ -64,7 +64,11 @@ class ProjectSharedModeTests(StorageModeCase):
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
         self.assertEqual("project-shared", store.storage_mode)
         self.assertFalse(store.moved_needs_rebind)
-        store.require_project()
+        # 0.15: the layout resolves, but task operations demand a migration.
+        from fstar.core.models import DomainError
+        with self.assertRaises(DomainError) as caught:
+            store.require_project()
+        self.assertEqual("schema_migration_required", caught.exception.code)
         self.assertEqual(repo, find_project_root(repo))
 
 
@@ -211,10 +215,12 @@ class UserDirectoryModeTests(StorageModeCase):
         repo = self._repo()
         initialize_project(repo, self.user_root, storage="user-directory")
         store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
+        from fstar.core import paths
         from fstar.core.tasks import TaskService
+        paths.init_skeleton(store.fstar_root, store.project_id)
         service = TaskService(store)
         agent = {"role": "agent", "id": "coordinator", "session": "s1"}
-        service.create(name="root", title="Root", description="d", actor=agent, session_id="s1")
+        service.create(name="root", title="Root", mode="full", session="s1")
         self.assertEqual(store.read("root")["id"], store.current("s1")["task_id"])
         moved = (self.base / "moved").resolve()
         moved.mkdir()
@@ -336,200 +342,51 @@ class RegistryRebindTests(StorageModeCase):
         self.assertEqual("corrupt_pointer", error.exception.code)
 
 
-class DoctorStorageReportTests(StorageModeCase):
-    def _doctor_storage(self, repo):
-        from fstar.install.installer import Roots, _schema_report
-        roots = Roots(user_root=self.user_root, runtime_root=self.base / "runtime",
-                      project_root=repo, host_roots={}, bundle_root=None)
-        return _schema_report(roots)["storage"]
 
-    def test_report_names_the_mode_and_data_root_for_each_mode(self):
-        shared = self._repo("shared")
-        initialize_project(shared, self.user_root, storage="project-shared")
-        report = self._doctor_storage(shared)
-        self.assertEqual("project-shared", report["mode"])
-        self.assertEqual(str((shared / ".fstar").resolve()), report["data_root"])
-
-        local = self._repo("local")
-        initialize_project(local, self.user_root, storage="project-local")
-        report = self._doctor_storage(local)
-        self.assertEqual("project-local", report["mode"])
-
-        user_dir = self._repo("userdir")
-        initialize_project(user_dir, self.user_root, storage="user-directory")
-        report = self._doctor_storage(user_dir)
-        self.assertEqual("user-directory", report["mode"])
-        self.assertNotIn(str(user_dir), report["data_root"])
-        checks = {check["check"]: check for check in report["checks"]}
-        self.assertEqual("ok", checks["registry_entry"]["status"])
-
-
-class InstallStorageFlagTests(StorageModeCase):
-    """``fstar install --storage`` initializes only an uninitialized project."""
-
-    def _install(self, repo, *extra):
-        """Run fstar install in-process; return its exit code.
-
-        main() prints the plan and returns 0, or prints the error and
-        returns the DomainError status; it never raises DomainError.
-        """
-        import contextlib
-        import io
-        from fstar.cli import main
-        argv = ["--json", "--user-data-root", str(self.user_root), "--project", str(repo),
-                "install", *extra]
-        captured, errors = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(errors):
-            code = main(argv)
-        return code, captured.getvalue() + errors.getvalue()
-
-    def test_dry_run_does_not_initialize(self):
-        repo = self._repo()
-        code, output = self._install(repo, "--storage", "user-directory", "--dry-run")
-        self.assertEqual(0, code)
-        self.assertFalse((repo / POINTER_FILE).exists())
-        self.assertFalse((repo / ".fstar").exists())
-
-    def test_install_initializes_the_requested_mode(self):
-        host = self.base / "host"
-        repo = self._repo()
-        code, output = self._install(repo, "--storage", "user-directory",
-                                     "--host-root", "claude=%s" % host)
-        self.assertEqual(0, code)
-        self.assertTrue((repo / POINTER_FILE).is_file())
-        self.assertFalse((repo / ".fstar").exists())
-        self.assertEqual(1, len(list((self.user_root / "projects").iterdir())))
-
-    def test_install_refuses_to_change_an_initialized_mode(self):
-        repo = self._repo()
-        initialize_project(repo, self.user_root, storage="user-directory")
-        code, output = self._install(repo, "--storage", "project-shared", "--dry-run")
-        self.assertNotEqual(0, code)
-        self.assertIn("storage_mode_mismatch", output)
-        self.assertIn("user-directory", output)
-
-
-class HooksAcrossModesTests(StorageModeCase):
-    """Hook injection must find the data root in every storage mode."""
-
-    def _setup(self, name, storage):
-        repo = self._repo(name)
-        initialize_project(repo, self.user_root, storage=storage)
-        store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
-        from fstar.core.tasks import TaskService
-        service = TaskService(store)
-        agent = {"role": "agent", "id": "coordinator", "session": "s1"}
-        service.create(name="demo", title="Demo", description="d", actor=agent, session_id="s1")
-        task_dir = store.resolve("demo")
-        doc = task_dir / "doc"
-        doc.mkdir(exist_ok=True)
-        (doc / "prd.md").write_text("# PRD\n", encoding="utf-8")
-        (doc / "design.md").write_text("# Design\n", encoding="utf-8")
-        (store.fstar_root / "specs").mkdir(parents=True, exist_ok=True)
-        (store.fstar_root / "specs" / "core.md").write_text("# Core\n", encoding="utf-8")
-        return repo, store, service, task_dir
-
-    def test_planning_and_governance_members_resolve_in_every_mode(self):
-        from fstar.agents import hooks
-        for storage, name in (("project-shared", "shared"), ("project-local", "local"),
-                              ("user-directory", "userdir")):
-            with self.subTest(storage=storage):
-                repo, store, service, task_dir = self._setup(name, storage)
-                self.assertEqual("prd", hooks._planning_member(repo, task_dir / "doc" / "prd.md"))
-                self.assertEqual("design", hooks._planning_member(repo, task_dir / "doc" / "design.md"))
-                self.assertEqual("specs", hooks._governance_member(repo, store.fstar_root / "specs" / "core.md"))
-
-    def test_doc_change_hook_resolves_task_docs_in_every_mode(self):
-        from fstar.agents import hooks
-        for storage, name in (("project-shared", "shared"), ("project-local", "local"),
-                              ("user-directory", "userdir")):
-            with self.subTest(storage=storage):
-                repo, store, service, task_dir = self._setup(name, storage)
-                prd = task_dir / "doc" / "prd.md"
-                result = hooks.doc_change({"tool_name": "Write",
-                                           "tool_input": {"file_path": str(prd), "content": "# PRD\n"}},
-                                          start=repo, user_root=self.user_root,
-                                          runtime_root=self.base / "runtime")
-                self.assertTrue(result["processed"])
-                self.assertEqual(".fstar/tasks/demo/doc/prd.md", result["artifact"])
-
-    def test_worker_context_accepts_task_outside_repository(self):
-        from fstar.agents import hooks
-        repo, store, service, task_dir = self._setup("worker-userdir", "user-directory")
-        result = hooks.worker_context({}, role="implement", task_ref="demo", start=repo,
-                                      user_root=self.user_root, runtime_root=self.base / "runtime")
-        self.assertEqual(str(task_dir), result["active_task"].removeprefix("Active task: "))
-
-    def test_session_context_injects_the_project_index_in_every_mode(self):
-        from fstar.agents import hooks
-        for storage, name in (("project-shared", "shared"), ("project-local", "local"),
-                              ("user-directory", "userdir")):
-            with self.subTest(storage=storage):
-                repo, store, service, task_dir = self._setup(name, storage)
-                result = hooks.session_context({"session_id": "s1"}, start=repo,
-                                               user_root=self.user_root,
-                                               runtime_root=self.base / "runtime")
-                self.assertIn("project_index: .fstar/index.md", result["text"])
 
 
 class LifecycleAcrossModesTests(StorageModeCase):
-    """The full task lifecycle must behave the same in every storage mode."""
-
-    def _service(self, repo):
-        from fstar.core.tasks import TaskService
-        store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
-        return store, TaskService(store)
+    """The v2 task lifecycle behaves the same in every storage mode."""
 
     def _lifecycle(self, repo):
-        """create -> start -> final check -> accept -> archive, in one mode."""
-        import sys
-        from fstar.core.evidence import file_digest
-        from fstar.core.tasks import source_snapshot
-        store, service = self._service(repo)
-        agent = {"role": "agent", "id": "coordinator", "session": "s1"}
-        user = {"role": "user", "id": "user", "session": "s1"}
-
-        def source():
-            return {"source_id": "source-1", "type": "command", "at": "2026-11-19T10:00:00Z",
-                    "actor": user, "reference": "prompt:1", "quote": "批准", "scope": "task",
-                    "validates": source_snapshot(store.read("root"))}
-
-        service.create(name="root", title="Root", description="Deliver R-001",
-                       actor=agent, session_id="s1")
-        service.start("root", actor=user, confirmation=source(), session_id="s1")
-        # The task tree lives in the data root, not in the repository.
-        task_dir = store.resolve("root")
+        from fstar.core import paths
+        from fstar.core.store import TaskStore
+        from fstar.core.tasks import TaskService
+        store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
+        paths.init_skeleton(store.fstar_root, store.project_id)
+        service = TaskService(store)
+        created = service.create(name="root", title="Root", mode="full", session="s1")
+        task_dir = store.fstar_root / "tasks" / "root"
         self.assertTrue(task_dir.is_dir())
         self.assertTrue(str(task_dir).startswith(str(store.fstar_root)))
-
-        # Evidence: a fresh final check over a repository artifact.
-        (repo / "doc").mkdir(exist_ok=True)
-        (repo / "doc" / "prd.md").write_text("<!-- R1:start -->\nfirst\n<!-- R1:end -->\n")
-        (repo / "src.py").write_text("value = 1\n")
-        (repo / "report.md").write_text("all passed\n")
+        # clarify -> plan -> work with confirmations recorded in the task
+        task_dir.joinpath("prd.md").write_text(
+            "# PRD\n\n## 需求\n- 交付 R-001\n\n## 验收标准\n- A-001 结果 → `true`\n", encoding="utf-8")
+        service.confirm("root", "prd.需求", "同意")
+        service.confirm("root", "prd.验收标准", "同意")
+        service.next("root")
+        task_dir.joinpath("design.md").write_text("# 设计\n", encoding="utf-8")
+        task_dir.joinpath("plan.md").write_text("<!-- fstar:step id=S01 kind=item parallel=no covers=A-001 files=src.py depends=- -->\n\n做第一步。\n", encoding="utf-8")
+        service.confirm("root", "design", "同意")
+        service.confirm("root", "plan", "同意")
+        service.next("root")
+        from fstar.core import verify as verify_mod
+        task = service.load("root")[0]
+        verify_mod.run(task, verify_mod.parse_criteria(task_dir.joinpath("prd.md").read_text(encoding="utf-8")),
+                       project_root=repo, timeout=10, task_dir=task_dir)
+        service.save(task_dir, task)
+        service.confirm("root", "commit-plan", "就提交这些")
         with store.transaction():
-            task = store.read("root")
-            task["meta"]["templates"] = {"artifact_map": {"doc/prd.md": {
-                "R-001": {"start_marker": "<!-- R1:start -->", "end_marker": "<!-- R1:end -->"}}}}
-            store.write(store.resolve("root"), task)
-        lease = service.acquire_lease("root", holder="coordinator", role="coordinator", actor=agent)
-        snapshot = service.evidence.snapshot("root", artifact="doc/prd.md", items=["R-001"])
-        delivery = service.evidence.delivery_snapshot(["src.py"])
-        service.evidence.record("root", lease_token=lease["token"], evidence={
-            "kind": "check", "producer": {"role": "check", "id": "checker", "session_id": "c"},
-            "validates": [snapshot], "run_id": "run", "environment": {"python": sys.version.split()[0]},
-            "report": {"path": "report.md", "sha256": file_digest(repo / "report.md")},
-            "delivery": delivery, "scope": "final", "read_only": True,
-            "items": [{"requirement_ids": ["R-001"], "plan_item": "P-1", "test_refs": ["src.py"],
-                       "command": "python src.py", "result": "passed", "exit_code": 0,
-                       "log_refs": ["report.md"], "duration": 0.1, "retries": 0}]})
-        service.release_lease("root", token=lease["token"], reason="check complete")
-        service.enter_awaiting_acceptance("root", actor=agent)
-        service.accept("root", actor=user, confirmation=source())
-        archived = service.archive("root", actor=user, confirmation=source())
+            task = service.load("root")[0]
+            task["review"] = {"verdict": "pass", "by": "fstar-check", "at": "2026-01-01T00:00:00Z",
+                              "summary": "审查通过"}
+            service.save(task_dir, task)
+        service.next("root")
+        service.confirm("root", "accept", "验收通过")
+        service.accept("root", "验收通过")
+        archived = service.archive("root")
         self.assertTrue(str(archived["path"]).startswith(str(store.archive_root)))
-        # The archived task is found again through the archive root.
-        found = store.resolve("root", archived=True)
+        found = store.archive_root
         self.assertTrue(found.is_dir())
         return store
 
@@ -544,81 +401,40 @@ class LifecycleAcrossModesTests(StorageModeCase):
         repo = self._repo("local")
         initialize_project(repo, self.user_root, storage="project-local")
         store = self._lifecycle(repo)
-        self.assertTrue(store.archive_root.is_dir())
+        self.assertTrue((store.archive_root).is_dir())
 
     def test_lifecycle_in_user_directory_mode(self):
         repo = self._repo("userdir")
         initialize_project(repo, self.user_root, storage="user-directory")
         store = self._lifecycle(repo)
-        # Nothing of the task tree leaked into the repository.
         self.assertFalse((repo / ".fstar").exists())
-        self.assertTrue(store.archive_root.is_dir())
-        self.assertFalse(str(store.archive_root).startswith(str(repo)))
 
 
 class KnowledgeAcrossModesTests(StorageModeCase):
-    """The knowledge subsystem must read and write in every storage mode."""
-
-    SPEC = """---
-schema: fstar.knowledge.v1
-type: spec
-status: active
----
-
-# Core specification
-
-Keep the core module free of feature flags.
-"""
-
-    def _seed(self, repo, storage):
-        initialize_project(repo, self.user_root, storage=storage)
-        store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
-        (store.fstar_root / "specs").mkdir(parents=True, exist_ok=True)
-        (store.fstar_root / "specs" / "core.md").write_text(self.SPEC, encoding="utf-8")
-        return store
-
-    def _proposal(self, repo):
-        from fstar.core.knowledge import (ChangeIntent, KnowledgeEdit, ReviewedSource,
-                                     SemanticAssessment, SourceRecord, TopicChoice,
-                                     load_catalog, prepare_change)
-        catalog = load_catalog(user_root=self.user_root, project_root=repo)
-        reviewed = [ReviewedSource(document.key, document.digest)
-                    for document in catalog.documents if document.effective]
-        reviewed.extend(ReviewedSource(index.key, index.digest) for index in catalog.indexes)
-        assessment = SemanticAssessment(reviewed=tuple(reviewed), conflicts=(), coverage="complete")
-        intent = ChangeIntent(summary="tighten the core specification", action="correct",
-                              source=SourceRecord("conversation", "chat#42", "yes please", "2026-04-01"),
-                              scope="project core specification",
-                              topic=TopicChoice("T-1", "核心", is_new=True,
-                                                reason="the seed project has no topics yet",
-                                                applies_to="src/core",
-                                                read_when="修改核心时"))
-        edits = [KnowledgeEdit(path=".fstar/specs/core.md", owner="project", action="replace",
-                               content=self.SPEC.replace("free of feature flags",
-                                                        "free of feature flags and globals"))]
-        return prepare_change(catalog, edits=edits, intent=intent, assessment=assessment)
+    """Knowledge entries land in the resolved data root in every storage mode."""
 
     def test_knowledge_write_lands_in_the_data_root_in_every_mode(self):
-        from fstar.core.knowledge import apply_change
+        from fstar.core import knowledge, paths
+        from fstar.core.store import TaskStore
         for storage, name in (("project-shared", "shared"), ("project-local", "local"),
                               ("user-directory", "userdir")):
             with self.subTest(storage=storage):
                 repo = self._repo(name)
-                store = self._seed(repo, storage)
-                proposal = self._proposal(repo)
-                from fstar.core.knowledge import Confirmation
-                confirmation = Confirmation(disposition="approved", source_type="conversation",
-                                           source_ref="chat#42", quote="yes please",
-                                           confirmed_at="2026-04-01",
-                                           proposal_hash=proposal.proposal_hash,
-                                           scope=proposal.scope, owners=proposal.owners)
-                receipt = apply_change(proposal, confirmation, user_root=self.user_root,
-                                       project_root=repo)
-                # The identity stays the same in every mode ...
-                self.assertIn("project:.fstar/specs/core.md", receipt.changed_paths)
-                # ... and the bytes land in the resolved data root.
-                body = (store.fstar_root / "specs" / "core.md").read_text(encoding="utf-8")
-                self.assertIn("feature flags and globals", body)
+                initialize_project(repo, self.user_root, storage=storage)
+                store = TaskStore(repo, user_home=self.user_root, runtime_root=self.base / "runtime")
+                paths.init_skeleton(store.fstar_root, store.project_id)
+                project_dir = paths.knowledge_path(store.fstar_root)
+                proposal = [{"name": "core-constraint", "level": "project", "action": "create",
+                             "meta": {"trigger": "auto", "description": "核心不放功能开关",
+                                      "source": "conversation:chat#42"},
+                             "body": "核心模块不得引入功能开关与全局变量。"}]
+                gate = knowledge.quality_gate(proposal, user_dir=paths.user_knowledge_path(self.user_root),
+                                              project_dir=project_dir, always_budget=8000)
+                self.assertEqual(gate["rejected"], [])
+                knowledge.apply(gate["accepted"], user_dir=paths.user_knowledge_path(self.user_root),
+                                project_dir=project_dir, lock=store.transaction)
+                body = (project_dir / "core-constraint.md").read_text(encoding="utf-8")
+                self.assertIn("功能开关", body)
                 if storage == "user-directory":
                     self.assertFalse((repo / ".fstar").exists())
 

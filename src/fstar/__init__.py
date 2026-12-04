@@ -2,7 +2,9 @@
 import sys as _sys
 from pathlib import Path as _Path
 
-__version__ = "0.1.0"
+__version__ = "0.15.0-dev.1"
+# S15 sets the release version; --version reads this.
+CLI_VERSION = __version__
 
 # Package layout version (restructure design §4.1, P-004/A-004).
 # layout 1 = the pre-restructure flat package (top-level fstar.<module>

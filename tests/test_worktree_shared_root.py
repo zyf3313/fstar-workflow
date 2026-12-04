@@ -77,11 +77,14 @@ class FindProjectRootWorktreeTests(WorktreeCase):
         from fstar.core.tasks import TaskService
         main = self._main_repo()
         worktree = self._worktree(main)
-        service = TaskService(self._store(find_project_root(worktree)))
+        from fstar.core import paths
+        store = self._store(find_project_root(worktree))
+        paths.init_skeleton(store.fstar_root, store.project_id)
+        service = TaskService(store)
         service.create(name="task-from-worktree", title="from worktree",
-                       description="", actor={"role": "user", "id": "tester"})
+                       mode="full")
         main_service = TaskService(self._store(find_project_root(main)))
-        listing = main_service.list_tasks()
+        listing = [task for task, _ in main_service.top_level()]
         self.assertIn("task-from-worktree", [task["name"] for task in listing])
 
     def test_uninitialized_main_tree_keeps_uninitialized_behavior(self):
@@ -151,51 +154,6 @@ class FindProjectRootWorktreeTests(WorktreeCase):
         self.assertEqual(main, worktree_shared_main_root(worktree))
         self.assertIsNone(worktree_shared_main_root(main))
 
-
-class DoctorWorktreeReportTests(WorktreeCase):
-    def _schema_storage(self, cwd: Path):
-        from fstar.install.installer import Roots, _schema_report
-        roots = Roots(user_root=self.user_root, runtime_root=self.runtime,
-                      project_root=find_project_root(cwd), host_roots={},
-                      bundle_root=None, invoke_root=cwd)
-        return _schema_report(roots).get("storage")
-
-    def test_doctor_reports_sharing_source_in_worktree(self):
-        main = self._main_repo()
-        worktree = self._worktree(main)
-        storage = self._schema_storage(worktree)
-        self.assertEqual(main, Path(storage["worktree"]["main_root"]))
-        self.assertTrue(storage["worktree"]["shared"])
-        self.assertIn("当前 worktree 共享自", storage["worktree"]["message"])
-        # The data root itself is the MAIN tree's .fstar.
-        self.assertEqual(str(main / ".fstar"), storage["data_root"])
-
-    def test_doctor_main_tree_output_unchanged(self):
-        main = self._main_repo()
-        storage = self._schema_storage(main)
-        self.assertNotIn("worktree", storage)
-
-    def test_doctor_uninitialized_worktree_guides_init(self):
-        main = self._main_repo(initialized=False)
-        worktree = self._worktree(main)
-        storage = self._schema_storage(worktree)
-        self.assertFalse(storage["worktree"]["shared"])
-        self.assertIn("fstar init", storage["worktree"]["message"])
-
-    def test_doctor_non_worktree_directory_has_no_worktree_entry(self):
-        plain = (self.base / "plain").resolve()
-        plain.mkdir()
-        self.assertIsNone(self._schema_storage(plain))
-
-    def test_doctor_report_helper_directly(self):
-        main = self._main_repo()
-        worktree = self._worktree(main)
-        self.assertIsNone(doctor_worktree_report(None, main))
-        self.assertIsNone(doctor_worktree_report(main, main))
-        shared = doctor_worktree_report(worktree, main)
-        self.assertTrue(shared["shared"])
-        hint = uninitialized_init_hint(main)
-        self.assertIn("fstar init", hint)
 
 
 class ModeRegressionTests(WorktreeCase):

@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Tuple
 
+# fstar 0.15 (design 5.3): language, verify_timeout and exit_checks only.
 DEFAULT_CONFIG = {
-    "schema_version": 1,
-    "auto_commit": False,
-    "language": {"interaction": "zh-CN", "artifacts": "zh-CN", "specs": "en"},
+    "schema_version": 2,
+    "language": "zh-CN",
+    "verify_timeout": 600,
 }
+PHASE_NAMES = ("clarify", "plan", "work", "accept", "archive")
 _KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 _NUMBER = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
 _LANGUAGE = re.compile(r"^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$")
@@ -253,17 +255,25 @@ def _merge(target: Dict[str, object], incoming: Mapping[str, object], source: st
 
 def _validate(values: Mapping[str, object]) -> None:
     schema = values.get("schema_version")
-    if isinstance(schema, bool) or not isinstance(schema, int) or schema != 1:
-        raise ConfigError("CONFIG_SCHEMA_VERSION", "schema_version must be integer 1", key="schema_version")
-    if not isinstance(values.get("auto_commit"), bool):
-        raise ConfigError("CONFIG_VALIDATION", "auto_commit must be boolean", key="auto_commit")
+    # schema 1 is read only so `fstar migrate` can open a 0.14 project.
+    if isinstance(schema, bool) or not isinstance(schema, int) or schema not in (1, 2):
+        raise ConfigError("CONFIG_SCHEMA_VERSION", "schema_version must be integer 2", key="schema_version")
     language = values.get("language")
-    if not isinstance(language, dict):
-        raise ConfigError("CONFIG_VALIDATION", "language must be a mapping", key="language")
-    for key in ("interaction", "artifacts", "specs"):
-        value = language.get(key)
-        if not isinstance(value, str) or not value or not _LANGUAGE.match(value):
-            raise ConfigError("CONFIG_VALIDATION", "Invalid language identifier", key="language.%s" % key)
+    if schema == 2 or isinstance(language, str):
+        if not isinstance(language, str) or not language or not _LANGUAGE.match(language):
+            raise ConfigError("CONFIG_VALIDATION", "language must be a language tag such as zh-CN", key="language")
+    timeout = values.get("verify_timeout")
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+        raise ConfigError("CONFIG_VALIDATION", "verify_timeout must be a positive integer", key="verify_timeout")
+    checks = values.get("exit_checks")
+    if checks is not None:
+        if not isinstance(checks, dict):
+            raise ConfigError("CONFIG_VALIDATION", "exit_checks must map a phase to one command", key="exit_checks")
+        for phase, command in checks.items():
+            if phase not in PHASE_NAMES:
+                raise ConfigError("CONFIG_VALIDATION", "unknown phase in exit_checks", key="exit_checks.%s" % phase)
+            if not isinstance(command, str) or not command.strip():
+                raise ConfigError("CONFIG_VALIDATION", "exit check must be a non-empty command", key="exit_checks.%s" % phase)
     project = values.get("project")
     if project is not None:
         if not isinstance(project, dict):
