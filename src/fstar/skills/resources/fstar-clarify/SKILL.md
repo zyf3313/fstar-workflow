@@ -1,40 +1,26 @@
 ---
 name: fstar-clarify
-description: "Explore evidence and decision dependencies. 依据证据和决策依赖澄清。"
+description: "澄清阶段的体验规则、prd.md 写法与验收标准写法。full/fix/quick/discuss 的澄清都适用。"
 ---
 
-# Clarify
+# 澄清（clarify）
 
-## Do NOT use when
-- The goal and its acceptance conditions are already settled and no open decision depends on this discussion: go to `fstar-plan` (only when the item needs one) or `fstar-execute`.
-- The user asks to resume interrupted work: use `fstar-continue`.
-- The user asks to store an existing planning document: use `fstar-plan` (planning-document storage is a plan duty).
+## 六条体验规则（C-077）
+1. 话题多时先定议程（`fstar agenda set ...`），按依赖排序，用户确认后逐个讨论；中途冒出的后续话题记入对应议题，不展开。
+2. 每轮最多 3–4 个待定点，各附你的推荐答案。
+3. 代码、文档、成熟工作流能回答的先自查，对比业界做法并注明出处。
+4. 用户提问时先回答，再推进主线。
+5. 每个议题收尾给结论，由用户确认；用户推翻时明确指出并回原议题修改。
+6. 离开澄清前列出「已确认」与「待定」两份清单。
 
-Use when the goal still carries unresolved decisions that affect what gets built or accepted. The interview protocol below is a structural adaptation of the `grilling` skill in mattpocock/skills (MIT); this is not a verbatim copy.
+按模式的适用：full 全部适用；discuss 话题多时用议程，结论留在对话；fix 不定议程，先讨论复现与根因；quick 只用一条消息说清目标与验收条件。
 
-## The clarification loop after task creation (A-007)
+## prd.md 写法
+章节：`## 需求`、`## 验收标准`、`## 待定`、`## 执行记录`（fix 任务用 `## 问题`、`## 复现`、`## 根因`、`## 修复思路` 代替需求）。待定中阻塞项写 `**阻塞：**` 前缀。执行记录随便追加，不参与指纹。
 
-Task creation is an early action, not the end of exploration. After the task is created (by the coordinator or a dispatched steward), the conversation MUST return to requirement discussion: answer the user's opinion-seeking first (when their message asks "what do you think / which option", respond with analysis before anything else), supplement the options analysis, and keep the round-trip going until requirements are clarified. While clarification is incomplete: generate no planning document, advance no phase, and do not ask about next steps — continuing the exploration takes precedence over every advancing action.
+## 验收标准：一句结果 + 一条命令
+`- A-001 结果描述 → \`命令\``；多仓库写 `repo: \`命令\``；人判断的写 `→ 由你判断`。命令退出码 0 即通过。
 
-Model the discussion as a **design tree**: every decision branches into the decisions that hang off it. The **frontier** is every decision whose prerequisites are already settled — the questions you can ask now without guessing at answers you have not heard.
-
-Work the tree in rounds:
-
-1. Find the facts first, never the user: inspect specs, code, tests, and configuration for every frontier question. Never ask the user for something you can look up yourself. Before forming a question, also check what is already settled: the user's rules, project knowledge, and the rejected-proposals ledger (`.fstar/knowledge/references/rejected.md`) — a question whose answer is already recorded there is not asked again; cite the recorded answer instead. When a fact needs bounded research and the multi-agent `research` member is granted, dispatch fstar-research; do not block the rest of the frontier on it — only questions downstream of that fact wait.
-2. Ask the whole frontier in one round: number each question, give your recommended answer, and word the question so "yes" accepts the recommendation. Wait for the user's answers before the next round. A question whose answer depends on another question still open in this round belongs to a later round, not this one.
-3. Settled decisions push the frontier outward. Recompute the frontier from the answers and ask the next round. A round ends with nothing silently assumed: every branch is either settled, asked, or marked confirm-as-you-go with its confirmation moment.
-
-## Grill mode (A-011/A-012, adversarial clarification)
-
-The exploration is lead-taking, not answer-waiting. Four rules:
-
-1. **Pose the open questions each round (主动出题)**: before each round closes, list "potential requirements, risks, and boundary gaps that were discovered but not yet discussed" on your own — never wait for the user to ask "what problems remain".
-2. **Grill every new claim (主动 grill)**: run each of the user's new claims through the challenge checklist by default — implicit assumptions, failure criteria ("how would we know this failed?"), boundary conditions, undeclared expectations. A point you cannot explain is marked 待确认 (to-confirm) and is not carried into plan; it never enters planning silently.
-3. **Position first (立场前置)**: when options disagree, give your recommendation and its reasoning before listing the options — never throw the whole decision tree at the user.
-4. **Closing self-check (收口自查)**: "no more" from the user is not the endpoint — it triggers a completeness self-check (sources, boundaries, criteria, conflicts). Findings continue the discussion; no findings earns an explicit "we have no open items on our side, awaiting your decision".
-
-Not every open question must be settled before moving (C-16): a question whose answer affects the current scope is blocking; a question that can be settled later without rework is marked "可边做边确认" (confirm-as-you-go) with its confirmation moment, and work proceeds. Judge the scope of each open question — this conversation, one deliverable, one step, the whole goal, or a lasting preference — before deciding. Never treat a recommendation or an inference as the user's confirmation.
-
-At clarification close: form the acceptance criteria (criteria.md) from the goal and the user's own words — each criterion carries the user quote or confirmed conclusion it rests on, and declares whether it needs a design document (a `design-required` marker in criteria.md gates `fstar start` for design-needing tasks) — and ask once about delivery preference (where deliverables live and in what form, C-09); record the answer as a preference clue and reuse it afterwards instead of asking again.
-
-Maintain clarify.md through a dispatched worker (fstar-steward for first-draft creation, fstar-editor for later entry updates) so the main conversation stays free of file operations (A-008); when the host provides no sub-agent facility, the main Agent maintains it directly for that case. The file uses the task template, updated after each round: the decision tree with its current frontier, open questions each carrying a recommended answer (and, for non-blocking ones, the confirmation moment), confirmed conclusions with the user's exact quote, and superseded conclusions with the reason. Distinguish verified facts, proposals, confirmed conclusions, and open questions; do not copy whole chat transcripts. Put multi-source comparisons, protocols, or probes in research/ using the research template. Pass only explicit conclusions to plan and execute.
+## 确认
+把需求与验收标准念给用户，得到原话后：
+`fstar confirm prd.需求 --quote "..."`、`fstar confirm prd.验收标准 --quote "..."`。

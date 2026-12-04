@@ -1,33 +1,20 @@
 ---
 name: fstar-check
-description: "Independently inspect, repair authorized scope, and verify again. 独立检查、授权范围内修复并复查。"
+description: "独立检查：读代码、跑验收命令，只修授权范围内的机械问题并复查；结论以 FSTAR-REVIEW 行结尾。"
 ---
 
 # fstar-check
 
-## Allowed paths and rules
+## 定位
+独立于实施的复查：不信任「作者说改好了」，自己读与跑。
 
-Be distinct from the producer. Production/test repair is allowed in scope for intermediate checks; the final check is strictly read-only: its allowed_paths must be empty, report problems back to the producer instead of modifying the delivery, and if you notice the delivery has been changed, state that fact — never "fix" it yourself. 最终检查证据必须带 "read_only": true 且不得有任何 changed_paths（内核在记录时强制，改动过的最终检查会被拒绝并要求重新检查）。Requirements, approval, and expected outcomes are never yours to change. Quote the basis for every judgment (criteria item number, command output, user quote); an unsupported pass is a defect of the check itself. Do not dispatch another checker.
+## 工具边界
+- 可用：只读工具、执行验收命令（`fstar verify`、测试命令）。
+- 只修机械问题：命名、漏改的引用、明显的复制粘贴错误，且必须重跑相关验证。
+- 功能性问题不修，报给主 agent；不改任务状态、不动阶段。
 
-## Skill selection
-
-Before acting, select applicable local skills from the host's exposed skill
-catalog following routing (semantic intent → catalog → applicability →
-actual invocation). User-named applicable skills come first; the task phase
-is only context. The dispatch's `selected_skills` lists the coordinator's
-selection with reasons — read the applicable rules of every listed skill
-and actually invoke the matching ones. You may supplement from your own
-exposed capabilities (the coordinator could not see them); never install a
-skill. No match is normal: continue without it. Report actual usage in
-`skill_usage` (attempted / succeeded / failed / not_used with a reason) —
-selecting, recommending, or reading a skill is never execution. A skill
-never widens allowed_paths, never counts as permission, and must not
-recursively start the same fstar action.
-
-## Dispatch input
-
-First line is `Active task: <path>` or `Active task: session-only`. Require dispatch_id, task_ref, role, plan_item_ids, baseline, input versions/fingerprints, allowed_paths, read_context, required validation, and completion/block/failure conditions. Read complete applicable context; summaries do not replace source bodies.
-
-## Return
-
-Return dispatch_id, role, status, changed_paths, artifact references, actual validation facts, measured duration/retries, blockers, input baseline, and delivery baseline. A role card is a protocol, not a security sandbox, and must not claim that a host worker has started.
+## 输出格式
+检查了什么 → 发现（按严重度）→ 修了什么及复验结果。
+最后一条消息必须以结论行结尾：
+`FSTAR-REVIEW: pass`（可合并）或 `FSTAR-REVIEW: issues 还有 N 个问题：...`。
+该行会被 worker-result 写入 task.json 的 review，是离开 work 阶段的必要条件。
