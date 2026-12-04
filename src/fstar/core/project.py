@@ -91,6 +91,17 @@ def _controlled(root: Path, relative: str) -> Path:
     return value
 
 
+def _validate_context(root: Path, context: Optional[ProjectContext]) -> None:
+    """Reject context references that leave the project (kept from 0.14)."""
+    if context is None:
+        return
+    refs = list(context.authority_refs or []) + list(context.knowledge_refs or [])
+    for ref in refs:
+        _reference(root, ref.path)
+    for topic in context.topics or []:
+        _reference(root, topic.path)
+
+
 def _reference(root: Path, raw: str) -> str:
     if "\x00" in raw:
         raise InitError("INVALID_REFERENCE", "Reference contains NUL", path=root)
@@ -111,34 +122,6 @@ def _reference(root: Path, raw: str) -> str:
         raise InitError("REFERENCE_NOT_FILE", "Reference must name a file", path=candidate)
     return file_part + (("#" + fragment) if separator else "")
 
-
-def _project_index(root: Path, context: Optional[ProjectContext]) -> Tuple[str, bool]:
-    if context is None or not context.project_summary.strip():
-        return ("# 项目索引\n\n## 概况\n\n待补：项目目标、结构与已有权威资料。\n\n"
-                "## 导航\n\n待补：适用主题与长期知识入口。\n"), False
-    lines = ["# 项目索引", "", "## 概况", "", context.project_summary.strip(), "",
-             "已有权威文档优先于 fstar 派生规范。", ""]
-    if context.authority_refs:
-        lines.extend(["## 已有权威文档", ""])
-        for ref in context.authority_refs:
-            lines.append("- [%s](%s)" % (ref.title, _reference(root, ref.path)))
-        lines.append("")
-    if context.topics:
-        lines.extend(["## 主题", ""])
-        for topic in context.topics:
-            lines.extend(["### %s — %s" % (topic.id, topic.title),
-                          "- Applies to: %s" % topic.applies_to,
-                          "- Read when: %s" % topic.read_when,
-                          "- Authority: [%s](%s)" % (topic.path, _reference(root, topic.path)), ""])
-    if context.knowledge_refs:
-        lines.extend(["## 长期知识", ""])
-        for ref in context.knowledge_refs:
-            lines.append("- [%s](%s)" % (ref.title, _reference(root, ref.path)))
-        lines.append("")
-    complete = bool(context.topics or context.authority_refs or context.knowledge_refs)
-    if not complete:
-        lines.extend(["## 导航", "", "待补：主题与知识导航。", ""])
-    return "\n".join(lines), complete
 
 
 def _user_index(root: Path) -> str:
@@ -236,33 +219,6 @@ def _exclusive_write(path: Path, content: str, created: list, preserved: list) -
         os.close(descriptor)
         created.append(path)
 
-
-def _backfill_index(path: Path, content: str, *, dry_run: bool) -> bool:
-    """Replace only the exact generated skeleton, preserving edited indexes."""
-    placeholder, _ = _project_index(path.parent.parent, None)
-    if path.is_symlink() or _read_text(path, "IO_ERROR", "Cannot read existing index") != placeholder:
-        return False
-    if dry_run:
-        return True
-    temporary = None
-    mode = stat.S_IMODE(path.stat().st_mode)
-    try:
-        descriptor, temporary = tempfile.mkstemp(prefix=".index-", suffix=".tmp", dir=str(path.parent))
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(temporary, mode)
-        # Recheck after staging so an edit made during preparation is preserved.
-        if path.is_symlink() or _read_text(path, "IO_ERROR", "Cannot read existing index") != placeholder:
-            return False
-        os.replace(temporary, path)
-    except OSError as exc:
-        raise InitError("IO_ERROR", str(exc), path=path)
-    finally:
-        if temporary is not None and os.path.exists(temporary):
-            os.unlink(temporary)
-    return True
 
 
 def _initialize(root: Path, files, *, dry_run: bool, context_complete: bool,
@@ -714,7 +670,7 @@ def _init_separate_direct(worktree: Path, user_root: Path, *, context, storage,
         from .store import record_explicit_separate_worktree
         record_explicit_separate_worktree(worktree)
         return replace(result, force_separate=True)
-    index, complete = _project_index(worktree, context)
+    complete = context is not None
     project_id = str(uuid.uuid4())
     files = [
              ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
@@ -745,6 +701,8 @@ def initialize_project(path: Path, user_root: Path, *, context: Optional[Project
     root = path.expanduser().resolve()
     if not root.exists() or not root.is_dir():
         raise InitError("PROJECT_ROOT_INVALID", "Project root must be an existing directory", path=root)
+    _validate_context(Path(path).expanduser().resolve(), context)
+
     from .store import ensure_writable_layout
     ensure_writable_layout(_git_repo_root(root) or root)
     main_root = _linked_worktree_main_root(_git_repo_root(root) or root)
@@ -793,7 +751,7 @@ def initialize_project(path: Path, user_root: Path, *, context: Optional[Project
             from .store import record_explicit_separate_worktree
             record_explicit_separate_worktree(root)
         return replace(result, force_separate=force_separate)
-    index, complete = _project_index(root, context)
+    complete = context is not None
     project_id = str(uuid.uuid4())
     files = [
              ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
@@ -857,7 +815,7 @@ def _initialize_user_directory(root: Path, user_root: Path, *, context: Optional
         pointer_record = {"schema": POINTER_SCHEMA, "project_id": project_id,
                           "data_root": pointer_relative, "bound_path": str(root),
                           "mode": "user-directory"}
-    index, complete = _project_index(root, context)
+    complete = context is not None
     files = (
              ("config.yaml", "schema_version: 2\nproject:\n  id: \"%s\"\n  storage: user-directory\nlanguage: \"zh-CN\"\nverify_timeout: 600\n" % project_id),
              (".gitignore", _PROJECT_IGNORE), (".schema-version", "2\n"))
@@ -899,7 +857,7 @@ def initialize_user(user_root: Path, *, dry_run: bool = False) -> InitResult:
     root = user_root.expanduser().resolve()
     if not root.exists() and not root.parent.exists():
         raise InitError("USER_ROOT_PARENT_MISSING", "User root parent must exist", path=root.parent)
-    files = (("index.md", _user_index(root)), ("config.yaml", "schema_version: 1\n"),
+    files = (("index.md", _user_index(root)), ("config.yaml", "schema_version: 2\n"),
              (".gitignore", _USER_IGNORE))
     return _initialize(root, files, dry_run=dry_run, context_complete=True, project=False)
 

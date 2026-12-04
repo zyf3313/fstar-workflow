@@ -1,8 +1,8 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.15.0-dev.2",
-  "resource_version": "14",
+  "cli_version": "0.15.0-dev.3",
+  "resource_version": "15",
   "supported_data_schemas": [
     1,
     2
@@ -36,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "4cb8b49e5eebb4285b0a63667b4108f86c1f58efe80f486d8b90b3d71ecf0529"
+      "sha256": "017e519ea8aa65eae783c59e8a9b42d7d70ac6375e50381beeac71d31a3cd987"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -168,7 +168,7 @@
       "source": "src/fstar/core/project.py",
       "destination": "src/fstar/core/project.py",
       "kind": "python",
-      "sha256": "1433df82b5c766928123080a1a3a225fa522b91213fd83f83a387868516dd797"
+      "sha256": "fe570b3496855d185fdcec530bb712909918f5117bbedf6459ffeb8dbce7a19e"
     },
     {
       "source": "src/fstar/core/repos.py",
