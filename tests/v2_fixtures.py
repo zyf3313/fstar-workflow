@@ -71,7 +71,10 @@ PRD_FIX = """# 修复
 class Project:
     def __init__(self):
         self._tmp = tempfile.TemporaryDirectory()
-        base = Path(self._tmp.name)
+        base = Path(self._tmp.name).resolve()
+        # Resolve once: on macOS TMPDIR may sit behind a symlink (/var ->
+        # /private/var); TaskStore resolves internally, so the fixture must
+        # hand out the same resolved prefix everywhere.
         self.root = base / "project"
         (self.root / ".fstar").mkdir(parents=True)
         (self.root / ".fstar" / ".schema-version").write_text("2\n", encoding="utf-8")
