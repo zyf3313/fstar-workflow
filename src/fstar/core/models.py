@@ -1,34 +1,49 @@
+"""Task data model: fstar workflow 0.15 (data schema 2).
+
+The 0.14 model carried 26 fields plus 6 optional ones; 0.15 keeps only what
+the phase engine, verification, knowledge and reporting actually read. See
+`.fstar/tasks/fstar-1-0-refactor/design.md` 6.1 for the field table.
+"""
 from __future__ import annotations
 
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-TASK_FIELDS = (
-    "id", "name", "title", "description", "phase", "blocked", "evidence",
-    "lease", "acceptance", "completedAt", "archivedAt", "children",
-    "priority", "creator", "assignee", "createdAt", "branch", "base_branch",
-    "worktree_path", "commit", "pr_url", "notes", "meta", "capabilities",
-    "extensions", "events",
+SCHEMA_VERSION = 2
+
+FIELDS = (
+    "id", "name", "title", "mode", "phase", "category",
+    "createdAt", "completedAt", "archivedAt",
+    "git", "repos", "origin", "confirmations", "verify", "review",
+    "agents", "events", "dropped", "plan", "agenda",
 )
-# Optional collaboration fields (design §4): all may be absent; absence means
-# the default (status "active", no work items / next step / deliverables).
-# They sit at the top level next to `phase` and never enter source_snapshot.
-# `origin` (antigravity-adoption design §1) marks the parent requirement task
-# a follow-up task grew from: {task_id, archive_path, reason}. Absent origin =
-# pre-origin behavior, so old task.json files read and write unchanged.
-OPTIONAL_TASK_FIELDS = ("status", "status_detail", "work_items", "next_step", "deliverables", "origin")
-STATUSES = {"active", "waiting_user", "waiting_external", "paused"}
-WORK_ITEM_STATES = {"done", "active", "blocked", "cancelled"}
-PHASES = {"planning", "in_progress", "awaiting_acceptance", "completed"}
-# Order of the lifecycle for effective-state reporting and guards.
-PHASE_ORDER = {"planning": 0, "in_progress": 1, "awaiting_acceptance": 2, "completed": 3}
-PRIORITIES = {"P0", "P1", "P2", "P3"}
+REQUIRED = ("id", "name", "title", "mode", "phase", "createdAt",
+            "confirmations", "agents", "events")
+
+MODES = ("fix", "full")
+PHASES = ("clarify", "plan", "work", "accept", "archive")
+PHASE_ORDER = {phase: index for index, phase in enumerate(PHASES)}
+MODE_PHASES = {
+    "full": ("clarify", "plan", "work", "accept", "archive"),
+    "fix": ("clarify", "work", "accept", "archive"),
+}
+# A subtask inherits the parent's branch; it carries no git block.
+SUBTASK_PHASES = {
+    "full": ("clarify", "plan", "work", "accept"),
+    "fix": ("clarify", "work", "accept"),
+}
+EVENT_TYPES = ("created", "mode", "phase", "confirm", "return",
+               "accept", "drop", "revive", "archive")
+STEP_STATES = ("todo", "doing", "done")
+
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
 class DomainError(Exception):
+    """A rejected operation. `status` is the CLI exit code: 2 argument, 3 rule."""
+
     def __init__(self, code: str, message: str, details: Any = None, *, status: int = 2):
         super().__init__(message)
         self.code = code
@@ -40,33 +55,16 @@ class DomainError(Exception):
         return {"error": {"code": self.code, "message": self.message, "details": self.details}}
 
 
-def valid_name(name: str) -> bool:
-    return bool(isinstance(name, str) and NAME_RE.fullmatch(name) and name not in {".", ".."})
+def valid_name(name: object) -> bool:
+    return isinstance(name, str) and bool(NAME_RE.fullmatch(name)) and name not in {".", ".."}
 
 
-def new_task(name: str, title: str, description: str, *, creator: str, now: str) -> dict:
-    if not valid_name(name):
-        raise DomainError("invalid_name", "Task name must be a safe relative directory name", {"name": name})
-    if not isinstance(title, str) or not title.strip():
-        raise DomainError("invalid_title", "Task title must be non-empty")
-    if not isinstance(creator, str) or not creator.strip():
-        raise DomainError("invalid_creator", "Task creator must be non-empty")
-    task = {
-        "id": str(uuid.uuid4()), "name": name, "title": title.strip(),
-        "description": description or "", "phase": "planning", "blocked": None,
-        "evidence": [], "lease": None, "acceptance": None,
-        "completedAt": None, "archivedAt": None, "children": [],
-        "priority": "P2", "creator": creator, "assignee": None,
-        "createdAt": now, "branch": "", "base_branch": "", "worktree_path": "",
-        "commit": "", "pr_url": "", "notes": "", "meta": {},
-        "capabilities": [], "extensions": [], "events": [],
-    }
-    validate_task(task)
-    return task
+def now_iso() -> str:
+    return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 
 
-def _is_iso_timestamp(value: object) -> bool:
-    if not isinstance(value, str) or not value.strip():
+def _is_iso(value: object) -> bool:
+    if not isinstance(value, str) or not value:
         return False
     try:
         datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -75,165 +73,156 @@ def _is_iso_timestamp(value: object) -> bool:
     return True
 
 
-def _string_list(value: object, label: str) -> list:
-    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-        raise TypeError("%s must be an array of strings" % label)
-    return list(value)
+def _require(condition: bool, code: str, message: str, details: Any = None) -> None:
+    if not condition:
+        raise DomainError(code, message, details)
 
 
-def work_item(item: dict) -> dict:
-    """Normalized work item: id/state/summary/evidence_refs."""
-    return {"id": str(item["id"]), "state": item["state"],
-            "summary": item.get("summary", ""),
-            "evidence_refs": _string_list(item.get("evidence_refs", []), "evidence_refs")}
+def _validate_confirmations(items: object) -> None:
+    _require(isinstance(items, list), "invalid_confirmations", "confirmations must be an array")
+    for item in items:
+        _require(isinstance(item, dict), "invalid_confirmations", "each confirmation must be an object", {"item": item})
+        for key in ("item", "fingerprint"):
+            _require(isinstance(item.get(key), str) and bool(item[key]), "invalid_confirmations",
+                     "confirmation requires %s" % key, {"item": item.get("item")})
+        _require(isinstance(item.get("quote"), str), "invalid_confirmations",
+                 "confirmation quote must be a string", {"item": item.get("item")})
+        _require(_is_iso(item.get("at")), "invalid_confirmations",
+                 "confirmation time must be ISO 8601", {"item": item.get("item")})
 
 
-def deliverable(entry: dict) -> dict:
-    """Normalized deliverable registration entry (design §4)."""
-    return {"name": entry["name"], "path": entry["path"],
-            "format": entry.get("format", ""),
-            "criteria_refs": _string_list(entry.get("criteria_refs", []), "criteria_refs"),
-            "version": entry.get("version", "")}
-
-
-def validate_optional_fields(data: dict) -> None:
-    """Validate the optional collaboration fields; absent fields are valid."""
-    status = data.get("status")
-    if status is not None and status not in STATUSES:
-        raise DomainError("invalid_status", "status must be active, waiting_user, waiting_external, or paused", {"status": status})
-    detail = data.get("status_detail")
-    if detail is not None:
-        if not (isinstance(detail, dict)
-                and isinstance(detail.get("reason"), str) and detail["reason"].strip()
-                and _is_iso_timestamp(detail.get("since"))):
-            raise DomainError("invalid_status_detail", "status_detail requires a non-empty reason and an ISO since timestamp")
-        unknown = sorted(set(detail) - {"reason", "since"})
-        if unknown:
-            raise DomainError("invalid_status_detail", "status_detail contains unknown keys", {"unknown": unknown})
-    items = data.get("work_items")
-    if items is not None:
-        if not isinstance(items, list):
-            raise DomainError("invalid_work_items", "work_items must be an array")
-        seen = set()
-        for item in items:
-            if not isinstance(item, dict):
-                raise DomainError("invalid_work_items", "work_items entries must be objects")
-            if not isinstance(item.get("id"), str) or not item["id"].strip():
-                raise DomainError("invalid_work_items", "work_items entries require a non-empty string id")
-            if item["id"] in seen:
-                raise DomainError("invalid_work_items", "work_items ids must be unique", {"id": item["id"]})
-            seen.add(item["id"])
-            if item.get("state") not in WORK_ITEM_STATES:
-                raise DomainError("invalid_work_items", "work item state must be done, active, blocked, or cancelled", {"id": item.get("id"), "state": item.get("state")})
-            if not isinstance(item.get("summary"), str):
-                raise DomainError("invalid_work_items", "work item summary must be a string", {"id": item["id"]})
-            refs = item.get("evidence_refs", [])
-            if not isinstance(refs, list) or not all(isinstance(x, str) for x in refs):
-                raise DomainError("invalid_work_items", "work item evidence_refs must be an array of strings", {"id": item["id"]})
-            unknown = sorted(set(item) - {"id", "state", "summary", "evidence_refs"})
-            if unknown:
-                raise DomainError("invalid_work_items", "work item contains unknown keys", {"id": item["id"], "unknown": unknown})
-    next_step = data.get("next_step")
-    if next_step is not None:
-        if not (isinstance(next_step, dict)
-                and isinstance(next_step.get("condition"), str) and next_step["condition"].strip()
-                and isinstance(next_step.get("action"), str) and next_step["action"].strip()):
-            raise DomainError("invalid_next_step", "next_step requires non-empty condition and action strings")
-        unknown = sorted(set(next_step) - {"condition", "action"})
-        if unknown:
-            raise DomainError("invalid_next_step", "next_step contains unknown keys", {"unknown": unknown})
-    entries = data.get("deliverables")
-    if entries is not None:
-        if not isinstance(entries, list):
-            raise DomainError("invalid_deliverables", "deliverables must be an array")
-        seen = set()
-        for entry in entries:
-            if not isinstance(entry, dict):
-                raise DomainError("invalid_deliverables", "deliverables entries must be objects")
-            for key in ("name", "path", "format", "version"):
-                if not isinstance(entry.get(key), str):
-                    raise DomainError("invalid_deliverables", "deliverable %s must be a string" % key)
-            if not entry["name"].strip() or not entry["path"].strip():
-                raise DomainError("invalid_deliverables", "deliverables entries require non-empty name and path")
-            if entry["name"] in seen:
-                raise DomainError("invalid_deliverables", "deliverables names must be unique", {"name": entry["name"]})
-            seen.add(entry["name"])
-            refs = entry.get("criteria_refs", [])
-            if not isinstance(refs, list) or not all(isinstance(x, str) for x in refs):
-                raise DomainError("invalid_deliverables", "deliverable criteria_refs must be an array of strings", {"name": entry["name"]})
-            unknown = sorted(set(entry) - {"name", "path", "format", "criteria_refs", "version"})
-            if unknown:
-                raise DomainError("invalid_deliverables", "deliverable contains unknown keys", {"name": entry["name"], "unknown": unknown})
-
-
-    origin = data.get("origin")
-    if origin is not None:
-        if not isinstance(origin, dict):
-            raise DomainError("invalid_origin", "origin must be an object")
-        unknown = sorted(set(origin) - {"task_id", "archive_path", "reason"})
-        if unknown:
-            raise DomainError("invalid_origin", "origin contains unknown keys", {"unknown": unknown})
-        if not isinstance(origin.get("task_id"), str) or not origin["task_id"].strip():
-            raise DomainError("invalid_origin", "origin requires a non-empty task_id")
-        if not isinstance(origin.get("archive_path"), str) or not origin["archive_path"].strip():
-            raise DomainError("invalid_origin", "origin requires a non-empty archive_path")
-        if not isinstance(origin.get("reason"), str):
-            raise DomainError("invalid_origin", "origin reason must be a string")
-
-
-def validate_task(data: dict) -> None:
-    if not isinstance(data, dict):
-        raise DomainError("invalid_task", "task.json must contain a JSON object")
-    unknown = sorted(set(data) - set(TASK_FIELDS) - set(OPTIONAL_TASK_FIELDS))
-    missing = sorted(set(TASK_FIELDS) - set(data))
-    if unknown or missing:
-        raise DomainError("invalid_task_fields", "task.json must contain the required top-level fields", {"missing": missing, "unknown": unknown})
-    if not isinstance(data["id"], str):
-        raise DomainError("invalid_id", "id must be a UUID string")
-    try:
-        uuid.UUID(data["id"])
-    except (ValueError, AttributeError):
-        raise DomainError("invalid_id", "id must be a UUID string")
-    if not valid_name(data["name"]):
-        raise DomainError("invalid_name", "Task name is invalid", {"name": data["name"]})
-    for key in ("title", "creator", "createdAt"):
-        if not isinstance(data[key], str) or not data[key].strip():
-            raise DomainError("invalid_task", "%s must be a non-empty string" % key)
-    for key in ("description", "branch", "base_branch", "worktree_path", "commit", "pr_url", "notes"):
-        if not isinstance(data[key], str):
-            raise DomainError("invalid_task", "%s must be a string" % key)
-    if data["phase"] not in PHASES:
-        raise DomainError("invalid_phase", "Task phase is invalid", {"phase": data["phase"]})
-    if data["priority"] not in PRIORITIES:
-        raise DomainError("invalid_priority", "Task priority is invalid")
-    if data["assignee"] is not None and not isinstance(data["assignee"], str):
-        raise DomainError("invalid_task", "assignee must be null or a string")
+def validate_task(task: dict, *, subtask: bool = False) -> None:
+    _require(isinstance(task, dict), "invalid_task", "task must be an object")
+    unknown = set(task) - set(FIELDS)
+    _require(not unknown, "invalid_task", "unknown task fields", {"fields": sorted(unknown)})
+    missing = [key for key in REQUIRED if key not in task]
+    _require(not missing, "invalid_task", "missing task fields", {"fields": missing})
+    _require(valid_name(task["name"]), "invalid_name", "Task name must be a safe directory name", {"name": task["name"]})
+    _require(isinstance(task["title"], str) and bool(task["title"].strip()), "invalid_title", "Task title must be non-empty")
+    _require(task["mode"] in MODES, "invalid_mode", "mode must be fix or full", {"mode": task["mode"]})
+    _require(task["phase"] in PHASES, "invalid_phase", "phase is invalid", {"phase": task["phase"]})
+    allowed = (SUBTASK_PHASES if subtask else MODE_PHASES)[task["mode"]]
+    _require(task["phase"] in allowed, "invalid_phase",
+             "phase %s is not in the %s sequence" % (task["phase"], task["mode"]),
+             {"phase": task["phase"], "allowed": list(allowed)})
+    _require(_is_iso(task["createdAt"]), "invalid_time", "createdAt must be ISO 8601")
     for key in ("completedAt", "archivedAt"):
-        if data[key] is not None and not isinstance(data[key], str):
-            raise DomainError("invalid_task", "%s must be null or a timestamp string" % key)
-    for key in ("evidence", "children", "capabilities", "extensions", "events"):
-        if not isinstance(data[key], list):
-            raise DomainError("invalid_task", "%s must be an array" % key)
-    if len(set(data["children"])) != len(data["children"]) or not all(valid_name(x) for x in data["children"]):
-        raise DomainError("invalid_children", "children must contain unique safe names")
-    blocked = data["blocked"]
-    if blocked is not None and not (isinstance(blocked, dict) and isinstance(blocked.get("reason"), str) and blocked.get("reason") and isinstance(blocked.get("since"), str) and blocked.get("since")):
-        raise DomainError("invalid_blocked", "blocked must be null or contain string reason and since")
-    for key in ("lease", "acceptance"):
-        if data[key] is not None and not isinstance(data[key], dict):
-            raise DomainError("invalid_task", "%s must be null or an object" % key)
-    if not isinstance(data["meta"], dict):
-        raise DomainError("invalid_meta", "meta must be an object")
-    if not all(isinstance(item, dict) for item in data["evidence"] + data["capabilities"] + data["extensions"] + data["events"]):
-        raise DomainError("invalid_task", "evidence, capabilities, extensions, and events entries must be objects")
-    for capability in data["capabilities"]:
-        if {"enabled_at", "scope", "included", "excluded"} & set(capability):
-            raise DomainError("invalid_capability", "capabilities entries cannot contain extension authorization fields")
-    for extension in data["extensions"]:
-        required = {"id", "enabled_at", "source", "scope", "included", "excluded", "reason"}
-        if set(extension) != required or extension.get("scope") not in {"full", "custom"} or not isinstance(extension.get("source"), dict) or not isinstance(extension.get("included"), list) or not isinstance(extension.get("excluded"), list):
-            raise DomainError("invalid_extension", "extension entries do not match the v1 schema")
-    for event in data["events"]:
-        if set(event) != {"id", "at", "source", "type", "data"} or not isinstance(event.get("source"), dict) or not isinstance(event.get("data"), dict):
-            raise DomainError("invalid_event", "event entries do not match the v1 envelope")
-    validate_optional_fields(data)
+        value = task.get(key)
+        _require(value is None or _is_iso(value), "invalid_time", "%s must be ISO 8601 or null" % key)
+    category = task.get("category")
+    _require(category is None or (isinstance(category, str) and bool(category.strip())),
+             "invalid_category", "category must be a non-empty string or null")
+    git = task.get("git")
+    if not subtask:
+        _require(isinstance(git, dict), "invalid_git", "a top-level task requires a git block")
+        for key in ("branch", "base", "worktree", "commit"):
+            _require(isinstance(git.get(key), str), "invalid_git", "git.%s must be a string" % key)
+    else:
+        _require(git is None, "invalid_git", "a subtask inherits its parent branch and carries no git block")
+    repos = task.get("repos")
+    if repos is not None:
+        _require(isinstance(repos, list), "invalid_repos", "repos must be an array")
+        names = set()
+        for repo in repos:
+            _require(isinstance(repo, dict) and all(isinstance(repo.get(k), str) and repo.get(k) for k in ("name", "path", "branch")),
+                     "invalid_repos", "each repo requires name, path and branch")
+            _require(repo["name"] not in names, "invalid_repos", "duplicate repo name", {"name": repo["name"]})
+            names.add(repo["name"])
+    origin = task.get("origin")
+    if origin is not None:
+        _require(isinstance(origin, dict) and isinstance(origin.get("task_id"), str),
+                 "invalid_origin", "origin requires task_id")
+    _validate_confirmations(task["confirmations"])
+    verify = task.get("verify")
+    if verify is not None:
+        _require(isinstance(verify, dict) and isinstance(verify.get("results"), list),
+                 "invalid_verify", "verify must hold a results array")
+        for result in verify["results"]:
+            _require(isinstance(result, dict) and isinstance(result.get("id"), str) and isinstance(result.get("exit"), int),
+                     "invalid_verify", "each verify result requires id and integer exit")
+    review = task.get("review")
+    if review is not None:
+        _require(isinstance(review, dict) and review.get("verdict") in ("pass", "issues"),
+                 "invalid_review", "review verdict must be pass or issues")
+    agents = task["agents"]
+    _require(isinstance(agents, list) and all(isinstance(a, dict) and isinstance(a.get("role"), str) for a in agents),
+             "invalid_agents", "agents must be an array of objects with role")
+    events = task["events"]
+    _require(isinstance(events, list), "invalid_events", "events must be an array")
+    for event in events:
+        _require(isinstance(event, dict) and event.get("type") in EVENT_TYPES and _is_iso(event.get("at")),
+                 "invalid_events", "each event requires a known type and ISO time", {"event": event})
+    dropped = task.get("dropped")
+    _require(dropped is None or (isinstance(dropped, dict) and _is_iso(dropped.get("at")) and isinstance(dropped.get("reason"), str)),
+             "invalid_dropped", "dropped requires at and reason")
+    plan = task.get("plan")
+    if plan is not None:
+        items = plan.get("items") if isinstance(plan, dict) else None
+        _require(isinstance(items, dict), "invalid_plan", "plan.items must be an object")
+        for step, state in items.items():
+            _require(isinstance(step, str) and state in STEP_STATES, "invalid_plan",
+                     "plan item state must be todo, doing or done", {"step": step})
+    agenda = task.get("agenda")
+    if agenda is not None:
+        _require(isinstance(agenda, dict) and isinstance(agenda.get("items"), list) and isinstance(agenda.get("current"), int),
+                 "invalid_agenda", "agenda requires items and an integer current")
+
+
+def new_task(name: str, title: str, mode: str, *, now: Optional[str] = None,
+             git: Optional[dict] = None, category: Optional[str] = None,
+             subtask: bool = False) -> dict:
+    for key, value in (("name", name), ("title", title)):
+        _require(isinstance(value, str) and bool(value.strip()), "invalid_%s" % key, "%s must be non-empty" % key)
+    _require(valid_name(name), "invalid_name", "Task name must be a safe directory name", {"name": name})
+    _require(mode in MODES, "invalid_mode", "mode must be fix or full", {"mode": mode})
+    task = {
+        "id": str(uuid.uuid4()), "name": name, "title": title.strip(),
+        "mode": mode, "phase": "clarify", "category": category,
+        "createdAt": now or now_iso(), "completedAt": None, "archivedAt": None,
+        "confirmations": [], "agents": [], "events": [],
+    }
+    if not subtask:
+        task["git"] = git or {"branch": "", "base": "", "worktree": "", "commit": ""}
+    validate_task(task, subtask=subtask)
+    return task
+
+
+LEGACY_VIEW_FIELDS = ("name", "title", "branch", "createdAt", "archivedAt")
+
+
+def legacy_view(old: dict) -> dict:
+    """Read-only view of a schema 1 task: the few fields task locate and origin use."""
+    _require(isinstance(old, dict), "invalid_task", "legacy task must be an object")
+    return {
+        "name": old.get("name"), "title": old.get("title"),
+        "branch": old.get("branch") or "", "createdAt": old.get("createdAt"),
+        "archivedAt": old.get("archivedAt"), "schema": 1,
+    }
+
+
+def event(task: dict, kind: str, *, now: Optional[str] = None, **fields: Any) -> dict:
+    _require(kind in EVENT_TYPES, "invalid_event", "unknown event type", {"type": kind})
+    record = {"type": kind, "at": now or now_iso()}
+    record.update({key: value for key, value in fields.items() if value is not None})
+    task["events"].append(record)
+    return record
+
+
+def transition(task: dict, to_phase: str, *, now: Optional[str] = None, subtask: bool = False) -> dict:
+    """Move one step forward. Skipping or going back is not allowed here."""
+    _require(to_phase in PHASES, "invalid_phase", "phase is invalid", {"phase": to_phase})
+    allowed = (SUBTASK_PHASES if subtask else MODE_PHASES)[task["mode"]]
+    _require(task["phase"] in allowed and to_phase in allowed, "phase_transition_forbidden",
+             "phase is outside this task's sequence", {"from": task["phase"], "to": to_phase})
+    # A fix task goes clarify -> work, so "one step" means one step of the
+    # mode's own sequence, not of the five-phase global order.
+    _require(allowed.index(to_phase) == allowed.index(task["phase"]) + 1, "phase_transition_forbidden",
+             "phases advance one step at a time", {"from": task["phase"], "to": to_phase})
+    previous, task["phase"] = task["phase"], to_phase
+    event(task, "phase", now=now, **{"from": previous, "to": to_phase})
+    stamp = now or now_iso()
+    if to_phase == "accept" and task["mode"] == "fix" and subtask:
+        task["completedAt"] = stamp
+    if to_phase == "archive":
+        task["completedAt"] = stamp
+    return task

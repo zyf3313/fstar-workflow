@@ -684,7 +684,15 @@ next: 重跑 A-005 对应的测试
 4. 旧 `~/.fstar/memory/` 转为 inbox 候选（C-141）。
 5. 全局 CLAUDE.md 只给修改建议。
 
-### 11.3 回退到 0.14
+### 11.3 预发布与本地测试
+
+- 分支上的版本号保持 `0.15.0-dev.1`。全部开发完成后，由用户确认后执行 `npm publish --tag next`；`latest` 标签保持不动，正式版发布时才移动。
+- 用户在本机执行 `npm install -g fstar-workflow@0.15.0-dev.1`，在本地 fstar-workflow 项目中运行 `fstar doctor`、迁移数据、执行 `doc/manual-tests.md` 的清单。
+- 本地测试的结论由用户用自然语言交给 AI，AI 核对后写入 `clarify.md` 与本文第 14 节；受影响的设计按退路调整后再发下一个预发布版本（`-dev.2`、`-dev.3`…，npm 同版本不可重复发布）。
+- A-043 检查 npm 上存在该版本；本地安装与测试的结果由用户在 T-002 至 T-010 的清单中判断。
+
+### 11.4 回退到 0.14
+
 
 1. `npm install -g fstar-workflow@0.14.0`。
 2. 对每个迁移过的项目执行 `fstar migrate --rollback <编号>`，从快照恢复 task.json。

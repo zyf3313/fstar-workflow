@@ -206,7 +206,7 @@
 <!-- fstar:step id=S15 kind=item parallel=no covers=A-031,A-032,A-033 files=package.json,resources/package-assets.json depends=S13,S14 -->
 **S15 版本与全量回归**
 - 文件：`package.json`、`resources/package-assets.json`
-- 操作：版本与 cli_version 改为 0.15.0；重建资源清单；跑 Python 与 Node 全量测试
+- 操作：版本与 cli_version 改为 0.15.0-dev.1；重建资源清单；跑 Python 与 Node 全量测试
 - 依赖：S13、S14
 - 风险：低
 - 验证：A-031 至 A-033 通过
@@ -228,12 +228,12 @@
 - 设计依据：design 第 2 节、第 11 节
 - 验证：你在对话中确认 A-037、A-038
 
-<!-- fstar:step id=S18 kind=item parallel=no covers=A-034 files=- depends=S17 -->
-**S18 在你本机安装并验证**
-- 操作：在你本机从分支安装 0.15；迁移本仓库与本任务；在真实会话中检查状态行、Loaded、Used
+<!-- fstar:step id=S18 kind=item parallel=no covers=A-034,A-043 files=- depends=S17 -->
+**S18 发布预发布版本，在你本机安装并测试**
+- 操作：经你确认后执行 `npm publish --tag next`（0.15.0-dev.1）；你在本机执行 `npm install -g fstar-workflow@0.15.0-dev.1`，在本地 fstar-workflow 项目中迁移并运行 `doc/manual-tests.md` 清单；你以自然语言给出结论，AI 核对后写回 clarify.md 与 design.md 第 14 节，必要时再发 -dev.2
 - 依赖：S17
 - 风险：中。第一次在真实环境运行；出问题时按迁移说明退回 0.14
-- 验证：你在对话中确认 A-034
+- 验证：A-043（npm 上有该版本）、A-034（状态行、Loaded、Used），以及清单中的 T-002 至 T-010 都有结论
 
 ### 子任务（各有自己的 prd.md，单独确认、单独验收）
 
@@ -275,4 +275,5 @@
 - [ ] A-034 至 A-039 经你确认
 - [ ] T-001 至 T-010 都有结论，受影响的设计已更新
 - [ ] 最终独立审查完成，结论已记录
-- [ ] 你确认验收后，由你决定合入 main 与发布 0.15.0
+- [ ] 0.15.0-dev.1 已发布到 npm，本机安装与清单测试通过（A-043）
+- [ ] 你确认验收后，由你决定合入 main 与正式发布

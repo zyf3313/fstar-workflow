@@ -830,6 +830,49 @@ class TaskStore:
         self.lock_path = self.project_runtime / "project.lock"
         self.lock_timeout = lock_timeout
 
+    # --- fstar 0.15 runtime paths (design 6.9) -----------------------------
+    # Everything below lives in the machine-local runtime directory; none of
+    # it is project data and none of it belongs in a repository.
+
+    def runtime_path(self, name: str) -> Path:
+        """A file inside this project's runtime directory."""
+        self.project_runtime.mkdir(parents=True, exist_ok=True)
+        return self.project_runtime / name
+
+    def mode_state_path(self) -> Path:
+        return self.runtime_path("mode.json")
+
+    def usage_path(self) -> Path:
+        return self.runtime_path("usage.json")
+
+    def dispatch_path(self) -> Path:
+        return self.runtime_path("dispatch.json")
+
+    def inject_state_path(self) -> Path:
+        return self.runtime_path("inject.json")
+
+    def hook_log_path(self) -> Path:
+        return self.runtime_path("hook.log")
+
+    def repo_registry_path(self) -> Path:
+        self.runtime_root.mkdir(parents=True, exist_ok=True)
+        return self.runtime_root / "repos.json"
+
+    def plugin_cache_path(self) -> Path:
+        self.runtime_root.mkdir(parents=True, exist_ok=True)
+        return self.runtime_root / "plugins.json"
+
+    def rebind_branch(self, task_dir: Path, branch: str, base: str, worktree: str, commit: str) -> dict:
+        """Record the branch a top-level task really runs on (A-002 locate)."""
+        from .models import DomainError
+        task = self._read_path(task_dir / "task.json")
+        git = task.get("git")
+        if not isinstance(git, dict):
+            raise DomainError("invalid_git", "Only a top-level task records git", {"task": task.get("name")})
+        git.update({"branch": branch, "base": base, "worktree": worktree, "commit": commit})
+        self.write(task_dir, task)
+        return git
+
     def worktree_shared_from(self) -> Optional[Path]:
         """Main worktree root when this project root is a linked worktree.
 
