@@ -71,10 +71,15 @@ def _maybe_ref(args, store: TaskStore, service: TaskService) -> Optional[str]:
     pointer = store.current(getattr(args, "session", None))
     if pointer:
         return pointer["task_id"]
-    open_tasks = [task for task, _ in service.top_level() if not task.get("dropped")]
+    all_tasks = [task for task, _ in service.top_level()]
+    open_tasks = [task for task in all_tasks if not task.get("dropped")]
     if len(open_tasks) == 1:
         return open_tasks[0]["name"]
     if not open_tasks:
+        # A single dropped task still names the context: commands report
+        # "task is dropped" instead of falling back to the no-mode path.
+        if len(all_tasks) == 1:
+            return all_tasks[0]["name"]
         return None
     raise DomainError("task_ambiguous", "Several open tasks; pass --task",
                       {"tasks": [t["name"] for t in open_tasks]}, status=2)

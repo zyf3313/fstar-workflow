@@ -250,7 +250,10 @@ class TaskService:
             for child, child_dir in self.children(directory):
                 if not child.get("dropped"):
                     self._rerun_verify(child, child_dir, config)
-            task = self.load(ref)[0]
+                    self.save(child_dir, child)  # persist the rerun result
+            # Keep the in-memory task: it carries the just-recorded accept
+            # confirmation and the fresh verify record. Reloading here would
+            # discard the confirmation and make accept refuse itself.
             ctx = self.context(task, directory, config=config)
             problems = [p for p in phases.exit_problems(ctx)]
             if problems:

@@ -1,6 +1,6 @@
 {
   "name": "fstar-workflow",
-  "version": "0.15.0-dev.3",
+  "version": "0.15.0-dev.4",
   "description": "Node launcher + Python 3.9+ stdlib kernel for the fstar personal workflow system. Package name fstar-workflow verified unregistered (2026-11-01); release readiness is decided by the owner, not by this metadata.",
   "license": "MIT",
   "engines": {
@@ -27,8 +27,8 @@
     "test:package": "node --test tests/test_package.cjs"
   },
   "fstar": {
-    "cli_version": "0.15.0-dev.3",
-    "resource_version": "15",
+    "cli_version": "0.15.0-dev.4",
+    "resource_version": "16",
     "supported_data_schemas": [
       1,
       2
