@@ -8,6 +8,7 @@ host session.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -58,8 +59,9 @@ def _project(payload: dict) -> Optional[TaskStore]:
     root = checkout_project_root(Path(cwd).resolve() if cwd else Path.cwd()) if cwd else None
     if root is None:
         return None
+    user_home = Path(os.environ.get("FSTAR_USER_ROOT", "")).expanduser() if os.environ.get("FSTAR_USER_ROOT") else None
     try:
-        return TaskStore(root)
+        return TaskStore(root, user_home=user_home)
     except DomainError:
         return None
 
@@ -131,10 +133,16 @@ def pre_tool(payload: dict) -> dict:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": decision["reason"]}}
-    if decision.get("rewrite") is not None:
+    rewrite = decision.get("rewrite")
+    if rewrite is not None:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "allow",
-                                       "updatedInput": decision["rewrite"]}}
+                                       "updatedInput": rewrite}}
+    updated = decision.get("hookSpecificOutput")
+    if isinstance(updated, dict) and updated.get("permissionDecision") == "allow":
+        document = {"hookSpecificOutput": dict(updated)}
+        document["hookSpecificOutput"]["hookEventName"] = "PreToolUse"
+        return document
     return {}
 
 

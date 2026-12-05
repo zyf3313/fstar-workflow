@@ -178,8 +178,32 @@ def hook_command(name: str) -> str:
 
 
 def _is_fstar_hook(command: str, name: str) -> bool:
-    """A 0.15 registration for ``name``, whichever launcher path it uses."""
-    return command.endswith(" hook %s" % name) and "fstar" in command
+    """A current registration for ``name`` on THIS package's launcher."""
+    return command.startswith('"%s" hook %s' % (LAUNCHER, name))
+
+
+def _stale_fstar_hooks(hooks: dict) -> int:
+    """Registrations that point at another fstar launcher (an upgrade)."""
+    stale = 0
+    for event in list(hooks):
+        kept = []
+        for matcher in hooks[event] or []:
+            commands = [h.get("command", "") for h in matcher.get("hooks", [])]
+            if any(_looks_like_fstar_hook(c) and not any(_is_fstar_hook(c, _hook_name_of(c))
+                                                        for c in commands) for c in commands):
+                stale += 1
+                continue
+            kept.append(matcher)
+        hooks[event] = kept
+    return stale
+
+
+def _looks_like_fstar_hook(command: str) -> bool:
+    return " hook " in command and "fstar" in command and "fstar-hook.cjs" not in command
+
+
+def _hook_name_of(command: str) -> str:
+    return command.rsplit(" hook ", 1)[1].strip() if " hook " in command else ""
 
 
 def plan_hooks(roots: Roots) -> dict:
@@ -245,6 +269,7 @@ def _apply_hooks(roots: Roots) -> None:
         settings = {}
     _strip_legacy_hooks(settings)
     hooks = settings.setdefault("hooks", {})
+    _stale_fstar_hooks(hooks)  # an older install's launcher path is replaced
     for name, event in HOOK_EVENTS.items():
         entries = hooks.setdefault(event, [])
         commands = [h.get("command", "") for m in entries for h in m.get("hooks", [])]
