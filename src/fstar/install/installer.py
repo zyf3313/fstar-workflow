@@ -38,7 +38,23 @@ LEGACY_AGENTS = ("fstar-editor.md", "fstar-learn.md", "fstar-steward.md")
 
 
 def _digest(path: Path) -> str:
+    """sha256 of a file, or of a directory tree (skills are directories)."""
+    if path.is_dir():
+        return _digest_tree(path)
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copy(source: Path, target: Path) -> None:
+    """Copy a role-card file or a whole skill directory onto ``target``."""
+    if source.is_dir():
+        if target.exists() and not target.is_dir():
+            target.unlink()
+        shutil.copytree(source, target, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    else:
+        if target.is_dir():
+            shutil.rmtree(target)
+        shutil.copy2(source, target)
 
 
 class Roots:
@@ -137,8 +153,8 @@ def _apply_resources(roots: Roots, plan: dict) -> None:
         if str(relative) in plan["modified"] and not plan.get("overwrite"):
             continue  # never overwrite a user-modified file silently
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-        manifest["files"][str(relative)] = _digest(source)
+        _copy(source, target)
+        manifest["files"][str(relative)] = _digest(target)
     for relative in plan["removed"]:
         target = roots.claude / relative
         if target.is_dir():
@@ -399,6 +415,8 @@ def _legacy_cleanup_plan(roots: Roots) -> dict:
 def _digest_tree(directory: Path) -> str:
     digest = hashlib.sha256()
     for path in sorted(directory.rglob("*")):
+        if "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
         if path.is_file():
             digest.update(str(path.relative_to(directory)).encode())
             digest.update(path.read_bytes())
