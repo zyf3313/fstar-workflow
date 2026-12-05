@@ -1,8 +1,8 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.15.0-dev.7",
-  "resource_version": "19",
+  "cli_version": "0.15.0-dev.8",
+  "resource_version": "20",
   "supported_data_schemas": [
     1,
     2
@@ -36,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "efb8329dd4916dba955bf0d80a515602c2fe4e069413e001a1f9ab330fbb5c15"
+      "sha256": "9c6571780f1215543661358b757d884433b21321fbe8b5669a4f1196d5fcfb56"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -60,7 +60,7 @@
       "source": "src/fstar/agents/gates.py",
       "destination": "src/fstar/agents/gates.py",
       "kind": "python",
-      "sha256": "4efae7495c5dd2308d3f965f105f47f919346e37f2b8946ec9bca14cfc2566d3"
+      "sha256": "1f1da5a8aa92635165e09d8fcd0c8b26f82e2d84c4421a5d8b1264f080873dee"
     },
     {
       "source": "src/fstar/agents/hooks.py",

@@ -21,6 +21,7 @@ from ..core.tasks import TaskService
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 DISPATCH_TOOLS = {"Task", "Agent"}
 OBSERVE_TOOLS = {"Skill", "Read"}
+READ_TOOLS = {"Read"}
 DISPATCH_TTL = 30 * 60
 REVIEW_LINE = re.compile(r"FSTAR-REVIEW:\s*(pass|issues)\b", re.IGNORECASE)
 _FILES = re.compile(r"(?:文件范围|files)\s*[=：:]\s*([^\s\n]+)")
@@ -172,6 +173,11 @@ def decide(store: TaskStore, payload: dict) -> dict:
     tool = payload.get("tool_name") or ""
     if tool in OBSERVE_TOOLS:
         _record_usage(store, tool, payload)
+        hint = _path_hint(store, payload) if tool in READ_TOOLS else ""
+        if hint:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                           "permissionDecision": "allow",
+                                           "updatedInput": hint}}
         return {}
     if tool in EDIT_TOOLS:
         return _decide_edit(store, payload)
@@ -186,6 +192,32 @@ def _nested_off(store: TaskStore) -> bool:
         return "nested_agents" in config and "off" in config
     except OSError:
         return False
+
+
+def _path_hint(store: TaskStore, payload: dict) -> dict:
+    """Read on a path-triggered entry: attach its body (design 5.18)."""
+    tool_input = payload.get("tool_input") or {}
+    target = tool_input.get("file_path") or tool_input.get("path") or ""
+    if not target:
+        return {}
+    try:
+        relative = str(Path(target).resolve().relative_to(store.project_root))
+    except (ValueError, OSError):
+        return {}
+    from ..core import knowledge, paths
+    try:
+        hits = knowledge.load(paths.user_knowledge_path(store.user_home),
+                              paths.knowledge_path(store.fstar_root),
+                              touched=[relative]).get("path")
+    except Exception:
+        return {}
+    if not hits:
+        return {}
+    bodies = "\n\n".join(e.body for e in hits)
+    rewritten = dict(tool_input)
+    rewritten["prompt"] = tool_input.get("prompt") or ""
+    rewritten["additionalContext"] = "fstar path 规则（%s）:\n%s" % (", ".join(e.name for e in hits), bodies)
+    return rewritten
 
 
 def _decide_edit(store: TaskStore, payload: dict) -> dict:
@@ -240,9 +272,13 @@ def _decide_dispatch(store: TaskStore, payload: dict) -> dict:
     ok, reason = memory_ok()
     if not ok:
         return {"permissionDecision": "deny", "reason": reason}
-    if phase in ("clarify", "plan") and agent == "fstar-implement":
-        return {"permissionDecision": "deny",
-                "reason": "%s 阶段不派实施：先完成文档与确认（fstar-research 可以派）" % phase}
+    if phase in ("clarify", "plan"):
+        if agent == "fstar-research" or (not agent and mode_state is None):
+            pass  # read-only research is exactly what these phases are for
+        else:
+            return {"permissionDecision": "deny",
+                    "reason": ("fstar·%s 阶段只派调研（fstar-research）：实施类子 agent（%s）等进入 work 阶段再派"
+                               % (phase, agent or "未指定"))}
     prompt = tool_input.get("prompt") or tool_input.get("description") or ""
     match = _FILES.search(prompt)
     files = [part for part in match.group(1).split(",") if part] if match else []
