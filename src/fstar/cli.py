@@ -36,6 +36,12 @@ def _store(args) -> TaskStore:
     explicit = Path(args.project).expanduser().resolve() if getattr(args, "project", None) else None
     project = explicit or checkout_project_root(Path.cwd(), strict_worktree_errors=True)
     if project is None:
+        from .core.store import find_rebind_source
+        moved = find_rebind_source(Path.cwd())
+        if moved is not None:
+            raise DomainError("project_moved_needs_rebind",
+                              "This project was moved; run `fstar rebind <new path>` here",
+                              {"project_root": str(moved)}, status=3)
         raise DomainError("project_not_initialized",
                           "No initialized fstar project found here; run `fstar init` or pass --project PATH",
                           status=2)
@@ -117,7 +123,7 @@ def _cmd_mode(args, store: TaskStore) -> dict:
     if not args.mode:
         raise DomainError("mode_required", "Choose one: discuss, quick, fix, full (or --clear)", status=2)
     state = modes.set_mode(store, args.mode, quote=args.quote, goal=args.goal,
-                           criteria=args.criterion, session=args.session)
+                           criteria=args.criterion or None, session=args.session)
     return {"mode": state["mode"], "phase": state["phase"], "goal": state.get("goal"),
             "criteria": len(state.get("criteria") or [])}
 

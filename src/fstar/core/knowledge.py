@@ -114,7 +114,7 @@ def render(meta: dict, body: str) -> str:
     return "\n".join(lines)
 
 
-def _scan(root: Optional[Path], level: str) -> Dict[str, Entry]:
+def _scan(root: Optional[Path], level: str, errors: Optional[list] = None) -> Dict[str, Entry]:
     found: Dict[str, Entry] = {}
     if root is None or not root.is_dir():
         return found
@@ -122,17 +122,28 @@ def _scan(root: Optional[Path], level: str) -> Dict[str, Entry]:
         if path.name == "index.md" or path.is_symlink():
             continue
         name = path.stem
-        meta, body = parse(path.read_text(encoding="utf-8"), name=name)
+        try:
+            meta, body = parse(path.read_text(encoding="utf-8"), name=name)
+        except (DomainError, OSError, UnicodeError) as exc:
+            if errors is None:
+                raise
+            errors.append({"entry": name, "level": level, "path": str(path),
+                           "reason": getattr(exc, "code", "unreadable")})
+            continue
         if name in found:
             raise DomainError("knowledge_duplicate", "Two entries share a name in one level", {"name": name, "level": level})
         found[name] = Entry(name, path, level, meta, body)
     return found
 
 
-def entries(user_dir: Optional[Path], project_dir: Optional[Path]) -> Dict[str, Entry]:
-    """All entries, project level overriding user level by name (C-171)."""
-    merged = _scan(user_dir, "user")
-    merged.update(_scan(project_dir, "project"))
+def entries(user_dir: Optional[Path], project_dir: Optional[Path],
+            errors: Optional[list] = None) -> Dict[str, Entry]:
+    """All entries, project level overriding user level by name (C-171).
+
+    With ``errors`` given, malformed entries are skipped and reported there
+    instead of aborting the whole load (injection must degrade per entry)."""
+    merged = _scan(user_dir, "user", errors)
+    merged.update(_scan(project_dir, "project", errors))
     return merged
 
 
@@ -153,11 +164,12 @@ def matches_path(entry: Entry, touched: Iterable[str]) -> bool:
 
 
 def load(user_dir: Optional[Path], project_dir: Optional[Path], *, phase: Optional[str] = None,
-         agent: Optional[str] = None, touched: Iterable[str] = ()) -> dict:
+         agent: Optional[str] = None, touched: Iterable[str] = (),
+         errors: Optional[list] = None) -> dict:
     """What to inject now: full texts, descriptions, and path matches."""
     touched = list(touched)
     full, described, path_hits = [], [], []
-    for entry in entries(user_dir, project_dir).values():
+    for entry in entries(user_dir, project_dir, errors).values():
         if not _applies(entry, phase, agent):
             continue
         if entry.trigger == "always":

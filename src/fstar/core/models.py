@@ -164,8 +164,10 @@ def validate_task(task: dict, *, subtask: bool = False) -> None:
                      "plan item state must be todo, doing or done", {"step": step})
     agenda = task.get("agenda")
     if agenda is not None:
-        _require(isinstance(agenda, dict) and isinstance(agenda.get("items"), list) and isinstance(agenda.get("current"), int),
-                 "invalid_agenda", "agenda requires items and an integer current")
+        current = agenda.get("current") if isinstance(agenda, dict) else None
+        _require(isinstance(agenda, dict) and isinstance(agenda.get("items"), list)
+                 and (current is None or isinstance(current, str)),
+                 "invalid_agenda", "agenda requires items and a current item id (or null)")
 
 
 def new_task(name: str, title: str, mode: str, *, now: Optional[str] = None,

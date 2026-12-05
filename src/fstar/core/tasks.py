@@ -179,7 +179,12 @@ class TaskService:
 
         def plan_problems():
             ids = verify_mod.criteria_ids(directory / "prd.md")
-            return plan_table.problems(plan_table.load(directory / "plan.md"), ids)
+            try:
+                steps = plan_table.load(directory / "plan.md")
+            except DomainError as exc:
+                return [{"check": "plan_table", "reason": exc.code, "message": exc.message,
+                         "details": exc.details}]
+            return plan_table.problems(steps, ids)
 
         return phases.Context(store=self.store, task=task, task_dir=directory, project_root=project_root,
                               subtask=subtask, config=config, dirty=dirty, verify_state=verify_state,

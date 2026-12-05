@@ -1,8 +1,8 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.15.0-dev.4",
-  "resource_version": "16",
+  "cli_version": "0.15.0-dev.5",
+  "resource_version": "17",
   "supported_data_schemas": [
     1,
     2
@@ -36,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "86eb7250272a5ca22a35720c8f68473c97199612b211531f3d6c3516f099e6bc"
+      "sha256": "8c401172916b51d764f2371bd6b82a52562f595b474eda869b89bdbdc75a9828"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -72,13 +72,13 @@
       "source": "src/fstar/agents/inject.py",
       "destination": "src/fstar/agents/inject.py",
       "kind": "python",
-      "sha256": "0a042d23f101a9178fa8a209d2185f8b905cc8faa204d3b0f6391115790350cd"
+      "sha256": "612b02d33003921db88f2af43a6c8bddb17e7cfd33cf694c00c3b2a741e02502"
     },
     {
       "source": "src/fstar/cli.py",
       "destination": "src/fstar/cli.py",
       "kind": "python",
-      "sha256": "3ebcc928462d03d011e7d77fc5cd9951156f570727034ac1107ddeb5602cc8cf"
+      "sha256": "7a27a8d69e40e4e8f910bfbb71ec5a229b42b4fb6181efc355a011e19c922e45"
     },
     {
       "source": "src/fstar/core/__init__.py",
@@ -132,13 +132,13 @@
       "source": "src/fstar/core/knowledge.py",
       "destination": "src/fstar/core/knowledge.py",
       "kind": "python",
-      "sha256": "e5fb92b97ef97d0391a1f05e1b81c797b86f2bd8d7407cb6228646a17488f4e0"
+      "sha256": "6c4940458b9499fc6748328a7bd41cd2b342d923cfb742453fdc90bc06230454"
     },
     {
       "source": "src/fstar/core/models.py",
       "destination": "src/fstar/core/models.py",
       "kind": "python",
-      "sha256": "cff64094e316c6c42798d0c70749068ea9552ea4e2aaca07176ef63a1fb346d6"
+      "sha256": "3fbc12c8a179f119c120f36454ddeba36e5fb1f32426fde7ce7c3be4114f3f17"
     },
     {
       "source": "src/fstar/core/modes.py",
@@ -186,7 +186,7 @@
       "source": "src/fstar/core/tasks.py",
       "destination": "src/fstar/core/tasks.py",
       "kind": "python",
-      "sha256": "71a54889c1746e8f736088feb39d23dac5a9b64670719e41e84874748639eb6c"
+      "sha256": "d2aaeaa124f37ac7be79fa9201c6fe7feb1af78fefa52447111d236a99822ee5"
     },
     {
       "source": "src/fstar/core/vault.py",
@@ -198,7 +198,7 @@
       "source": "src/fstar/core/verify.py",
       "destination": "src/fstar/core/verify.py",
       "kind": "python",
-      "sha256": "64ec6ac3c80fac4ad40bfd137abf54e7efcd82a76e9861bcb76ff802430a9146"
+      "sha256": "7b6f166625739d27255d9380e66e2a5e865335db80959b19a40a89e30a861900"
     },
     {
       "source": "src/fstar/install/__init__.py",

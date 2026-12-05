@@ -142,9 +142,13 @@ def assemble(store: TaskStore, service: TaskService, *, config: Optional[dict] =
         user_dir = paths.user_knowledge_path(store.user_home)
         project_dir = paths.knowledge_path(store.fstar_root)
         try:
-            selected = knowledge.load(user_dir, project_dir, phase=phase)
+            load_errors = []
+            selected = knowledge.load(user_dir, project_dir, phase=phase, errors=load_errors)
+            for problem in load_errors:
+                degraded.append("知识条目格式错误:%s" % problem["entry"])
         except Exception:
             selected = {"always": [], "auto": [], "path": []}
+            degraded.append("知识库读取失败")
         for entry in selected.get("always") or []:
             loaded.append(entry.name)
             add(entry.name, entry.body if entry.body else entry.name,

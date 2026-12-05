@@ -106,8 +106,19 @@ def _exclusions(task_dir: Optional[Path], project_root: Path) -> Dict[Optional[s
     """Task documents never count as code changes for verification freshness."""
     if task_dir is None:
         return {}
+    excluded = []
     inside = gitinfo.relative_inside(task_dir, project_root)
-    return {None: [inside]} if inside else {}
+    if inside:
+        excluded.append(inside)
+    # Sibling subtasks and the parent write their own task.json during
+    # accept; none of the data root counts as product code.
+    for parent in Path(task_dir).resolve().parents:
+        if parent.name == "tasks":
+            data_root = gitinfo.relative_inside(parent.parent, project_root)
+            if data_root:
+                excluded.append(data_root)
+            break
+    return {None: excluded} if excluded else {}
 
 
 def run(holder: dict, criteria: List[dict], *, project_root: Path, timeout: int,
