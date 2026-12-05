@@ -20,6 +20,9 @@ from ..core.tasks import TaskService
 from . import gates, inject
 
 HOOK_NAMES = ("session-context", "prompt-context", "pre-tool", "worker-result", "turn-end")
+# 0.14 registrations that may survive an upgrade until `fstar update` runs.
+# They must stay silent: exit 2 from a PreToolUse hook would block the tool.
+LEGACY_HOOK_NAMES = ("worker-context", "doc-change")
 LOG_MAX_LINES = 500
 
 
@@ -231,6 +234,8 @@ HANDLERS = {"session-context": session_context, "prompt-context": prompt_context
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in LEGACY_HOOK_NAMES:
+        return 0
     if not argv or argv[0] not in HOOK_NAMES:
         print("usage: fstar hook {%s}" % "|".join(HOOK_NAMES), file=sys.stderr)
         return 2

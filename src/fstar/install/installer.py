@@ -152,8 +152,18 @@ def _apply_resources(roots: Roots, plan: dict) -> None:
 
 # --- hooks ----------------------------------------------------------------------
 
+LAUNCHER = PACKAGE.parent.parent / "bin" / "fstar.cjs"
+
+
 def hook_command(name: str) -> str:
+    if LAUNCHER.is_file():
+        return '"%s" hook %s' % (LAUNCHER, name)
     return "fstar hook %s" % name
+
+
+def _is_fstar_hook(command: str, name: str) -> bool:
+    """A 0.15 registration for ``name``, whichever launcher path it uses."""
+    return command.endswith(" hook %s" % name) and "fstar" in command
 
 
 def plan_hooks(roots: Roots) -> dict:
@@ -166,10 +176,49 @@ def plan_hooks(roots: Roots) -> dict:
     for name, event in HOOK_EVENTS.items():
         entries = hooks.get(event) or []
         commands = [h.get("command", "") for m in entries for h in m.get("hooks", [])]
-        present[event] = hook_command(name) in commands
+        present[event] = any(_is_fstar_hook(c, name) for c in commands)
         wanted[event] = hook_command(name)
     return {"settings": str(roots.settings), "wanted": wanted, "present": present,
             "registered": all(present.values())}
+
+
+LEGACY_HOOK_MARKER = "fstar-hook.cjs"
+
+
+def _strip_legacy_hooks(settings: dict) -> int:
+    """Drop 0.14 registrations (they call bin/fstar-hook.cjs); returns the count."""
+    removed = 0
+    hooks = settings.get("hooks") or {}
+    for event in list(hooks):
+        kept = []
+        for matcher in hooks[event] or []:
+            commands = [h.get("command", "") for h in matcher.get("hooks", [])]
+            if any(LEGACY_HOOK_MARKER in c for c in commands):
+                removed += 1
+            else:
+                kept.append(matcher)
+        hooks[event] = kept
+    return removed
+
+
+def legacy_hook_count(path: Path) -> int:
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    return _strip_legacy_hooks(settings)
+
+
+def remove_legacy_hooks(path: Path) -> int:
+    """Remove 0.14 registrations from one settings file, keeping everything else."""
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    removed = _strip_legacy_hooks(settings)
+    if removed:
+        path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return removed
 
 
 def _apply_hooks(roots: Roots) -> None:
@@ -178,14 +227,13 @@ def _apply_hooks(roots: Roots) -> None:
         settings = json.loads(roots.settings.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         settings = {}
+    _strip_legacy_hooks(settings)
     hooks = settings.setdefault("hooks", {})
     for name, event in HOOK_EVENTS.items():
         entries = hooks.setdefault(event, [])
         commands = [h.get("command", "") for m in entries for h in m.get("hooks", [])]
-        if hook_command(name) not in commands:
+        if not any(_is_fstar_hook(c, name) for c in commands):
             entries.append({"hooks": [{"type": "command", "command": hook_command(name)}]})
-        # drop a 0.14 doc-change registration while we are here
-    hooks.pop("doc-change", None)
     roots.settings.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -199,7 +247,7 @@ def _remove_hooks(roots: Roots) -> None:
     for name, event in HOOK_EVENTS.items():
         entries = hooks.get(event) or []
         kept = [m for m in entries
-                if hook_command(name) not in [h.get("command", "") for h in m.get("hooks", [])]]
+                if not any(_is_fstar_hook(h.get("command", ""), name) for h in m.get("hooks", []))]
         if kept != entries:
             hooks[event] = kept
             changed = True
@@ -306,12 +354,17 @@ def update(roots: Roots, *, dry_run: bool = False) -> dict:
     plan = {"resources": _plan_resources(roots), "hooks": plan_hooks(roots),
             "managed": plan_managed(roots)}
     legacy = _legacy_cleanup_plan(roots)
+    user_settings = roots.user_home.parent / ".claude" / "settings.json"
+    legacy["hooks"] = {str(path): legacy_hook_count(path)
+                       for path in {roots.settings, user_settings} if path.is_file()}
     if dry_run:
         return {"dry_run": True, **plan, "legacy_cleanup": legacy}
     _apply_resources(roots, {**plan["resources"], "overwrite": False})
     _apply_hooks(roots)
     _apply_managed(roots)
     _legacy_cleanup_apply(roots, legacy)
+    if user_settings != roots.settings:
+        remove_legacy_hooks(user_settings)
     return {"updated": True, "legacy_cleanup": legacy}
 
 

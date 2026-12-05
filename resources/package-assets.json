@@ -1,8 +1,8 @@
 {
   "schema": "fstar.package-assets.v1",
   "generated_by": "scripts/build-package.cjs",
-  "cli_version": "0.15.0-dev.5",
-  "resource_version": "17",
+  "cli_version": "0.15.0-dev.6",
+  "resource_version": "18",
   "supported_data_schemas": [
     1,
     2
@@ -36,7 +36,7 @@
       "source": "src/fstar/__init__.py",
       "destination": "src/fstar/__init__.py",
       "kind": "python",
-      "sha256": "8c401172916b51d764f2371bd6b82a52562f595b474eda869b89bdbdc75a9828"
+      "sha256": "3f301961ee02d27208a4b1823ff35efa541484cff7c963ffd9463f25179dac04"
     },
     {
       "source": "src/fstar/__main__.py",
@@ -66,7 +66,7 @@
       "source": "src/fstar/agents/hooks.py",
       "destination": "src/fstar/agents/hooks.py",
       "kind": "python",
-      "sha256": "727d34e290fe0881a17f1460ccbbfc9de37920be3aaffe686c406cf6d284fa09"
+      "sha256": "7d275d8f27096c2df8060dfd2bcb196fd5917e172bd131c1d5ad6e2683a82269"
     },
     {
       "source": "src/fstar/agents/inject.py",
@@ -210,7 +210,7 @@
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "81a9e52b4ce990f1596aa7714b529250cb628a93cec523ccaf9fd1df9da10b75"
+      "sha256": "7f581cb62dfa81352cf9eb32ca5504b9b97df0ebb8558d77b728f284aa7e470d"
     },
     {
       "source": "src/fstar/install/manual.py",

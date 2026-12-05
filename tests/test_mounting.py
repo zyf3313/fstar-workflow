@@ -30,7 +30,7 @@ class MountingTests(unittest.TestCase):
         self.assertNotIn("doc-change", events)
         for name, event in installer.HOOK_EVENTS.items():
             commands = [h["command"] for m in events[event] for h in m["hooks"]]
-            self.assertIn("fstar hook %s" % name, commands)
+            self.assertTrue(any(installer._is_fstar_hook(c, name) for c in commands), name)
 
     def test_existing_host_hooks_survive(self):
         self.roots.settings.parent.mkdir(parents=True, exist_ok=True)
@@ -40,7 +40,9 @@ class MountingTests(unittest.TestCase):
         installer._apply_hooks(self.roots)
         settings = json.loads(self.roots.settings.read_text(encoding="utf-8"))
         commands = [h["command"] for m in settings["hooks"]["SessionStart"] for h in m["hooks"]]
-        self.assertEqual(sorted(commands), ["echo hi", "fstar hook session-context"])
+        self.assertEqual(2, len(commands))
+        self.assertIn("echo hi", commands)
+        self.assertTrue(any(installer._is_fstar_hook(c, "session-context") for c in commands))
 
     def test_no_magpie_surface_left_in_the_kernel(self):
         sources = "".join(p.read_text(encoding="utf-8") for p in
