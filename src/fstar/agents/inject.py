@@ -114,7 +114,7 @@ def _fits(budget: int, used: int, text: str) -> bool:
 
 
 def assemble(store: TaskStore, service: TaskService, *, config: Optional[dict] = None,
-             phase_hint: Optional[str] = None) -> dict:
+             phase_hint: Optional[str] = None, refresh_plugins: bool = False) -> dict:
     config = config or {}
     mode_state = modes.load(store)
     open_tasks = [t for t, _ in service.top_level() if not t.get("dropped")]
@@ -159,7 +159,9 @@ def assemble(store: TaskStore, service: TaskService, *, config: Optional[dict] =
             plugin_dirs = paths.plugins_path(store.user_home, store.fstar_root) or []
             card_map = plugin_cards.load_cards(plugin_dirs[0] if plugin_dirs else None,
                                                plugin_dirs[1] if len(plugin_dirs) > 1 else None)
-            results = plugin_cards.installed(card_map, store.plugin_cache_path())
+            results = plugin_cards.installed(
+                card_map, store.plugin_cache_path(), refresh=refresh_plugins,
+                detector=lambda card: plugin_cards.detect(card, project_root=store.project_root))
             for hint in plugin_cards.phase_hints(card_map, results, phase):
                 loaded.append("plugin:" + hint["name"])
                 add("plugin:" + hint["name"], hint["text"],

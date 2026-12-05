@@ -84,7 +84,8 @@ def session_context(payload: dict) -> dict:
         return _uninitialized_hint(payload)
     service = TaskService(store)
     config = _config(store)
-    bundle = inject.assemble(store, service, config=config, phase_hint=payload.get("source"))
+    bundle = inject.assemble(store, service, config=config, phase_hint=payload.get("source"),
+                             refresh_plugins=True)
     _log(store, "session-context", payload.get("session_id"), "injected %d chars" % len(bundle["text"]))
     return {"hookSpecificOutput": {"hookEventName": "SessionStart",
                                    "additionalContext": bundle["text"]},

@@ -322,9 +322,15 @@ def plan_managed(roots: Roots) -> dict:
 def _apply_managed(roots: Roots, *, remove: bool = False) -> None:
     text = roots.host_file.read_text(encoding="utf-8") if roots.host_file.is_file() else ""
     updated = _remove_managed(text) if remove else _replace_managed(text, MANAGED_TEXT)
-    if updated != text:
-        roots.host_file.parent.mkdir(parents=True, exist_ok=True)
-        roots.host_file.write_text(updated, encoding="utf-8")
+    if updated == text:
+        return
+    if remove and not updated.strip():
+        # Only the managed block was there: remove the file instead of
+        # leaving an empty one behind.
+        roots.host_file.unlink()
+        return
+    roots.host_file.parent.mkdir(parents=True, exist_ok=True)
+    roots.host_file.write_text(updated, encoding="utf-8")
 
 
 # --- manual ------------------------------------------------------------------------

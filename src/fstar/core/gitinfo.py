@@ -49,6 +49,16 @@ def _excluded(path: str, exclude: Iterable[str]) -> bool:
     return any(path == prefix.rstrip("/") or path.startswith(prefix.rstrip("/") + "/") for prefix in exclude if prefix)
 
 
+NOISE_NAMES = ("__pycache__", ".DS_Store")
+NOISE_SUFFIXES = (".pyc", ".pyo")
+
+
+def _noise(path: str) -> bool:
+    """Generated files (bytecode, Finder metadata) are not work to commit."""
+    parts = path.split("/")
+    return any(part in NOISE_NAMES for part in parts) or path.endswith(NOISE_SUFFIXES)
+
+
 def dirty_paths(root: Path, *, exclude: Iterable[str] = ()) -> list:
     """Paths with uncommitted changes (modified, staged, untracked), repo-relative."""
     out = git(["status", "--porcelain", "-z", "--untracked-files=all"], root)
@@ -63,7 +73,7 @@ def dirty_paths(root: Path, *, exclude: Iterable[str] = ()) -> list:
         status, path = entry[:2], entry[3:]
         if "R" in status or "C" in status:
             index += 1  # rename/copy carries the original path next
-        if not _excluded(path, exclude):
+        if not _excluded(path, exclude) and not _noise(path):
             paths.append(path)
     return sorted(set(paths))
 

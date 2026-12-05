@@ -66,13 +66,13 @@
       "source": "src/fstar/agents/hooks.py",
       "destination": "src/fstar/agents/hooks.py",
       "kind": "python",
-      "sha256": "eaaaf2c00de369e0bcedc4440086679f72de422139b85ac1bfe0062bb1721a79"
+      "sha256": "25b399c59316f344691e0e15bb9d387e308a1985340c7bcf79f9460d398a5feb"
     },
     {
       "source": "src/fstar/agents/inject.py",
       "destination": "src/fstar/agents/inject.py",
       "kind": "python",
-      "sha256": "612b02d33003921db88f2af43a6c8bddb17e7cfd33cf694c00c3b2a741e02502"
+      "sha256": "2001adbad0d11b59789567c31749563e3c1e845a866719eee0729e9daae9ca54"
     },
     {
       "source": "src/fstar/cli.py",
@@ -120,7 +120,7 @@
       "source": "src/fstar/core/gitinfo.py",
       "destination": "src/fstar/core/gitinfo.py",
       "kind": "python",
-      "sha256": "9d2cf33bd33dcab6b85eec07dff16b5d5f67da3fd96da182624fe599503f27eb"
+      "sha256": "0cb418e8514d5a0d8a6dce17f768800da49099c423aeed90caeb132645aad577"
     },
     {
       "source": "src/fstar/core/inbox.py",
@@ -210,7 +210,7 @@
       "source": "src/fstar/install/installer.py",
       "destination": "src/fstar/install/installer.py",
       "kind": "python",
-      "sha256": "956efad2c277c0276d4a934ed2a10fec5a3880a74ab4327d6835ebba5e304b63"
+      "sha256": "b3d3850b13396f6ab574a2c90286cc8c3d1ccd4db7f1e29a60ecff2e1b793186"
     },
     {
       "source": "src/fstar/install/manual.py",
@@ -222,7 +222,7 @@
       "source": "src/fstar/install/migrate.py",
       "destination": "src/fstar/install/migrate.py",
       "kind": "python",
-      "sha256": "1929c4884d32cdcb4f1b0fa218480809317baa67d2714cb202d63d2babb7b57a"
+      "sha256": "169895dc79f83b1b724d883a4ce668d04c19bf6725d66c21b524ac72258f5e8f"
     },
     {
       "source": "src/fstar/plugins/__init__.py",

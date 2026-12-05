@@ -106,7 +106,9 @@ def migrate_to_schema_2(project_root: Path, *, dry_run: bool = False) -> dict:
          "schema_before": 1}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {"migration": migration_id, "tasks": summary,
             "snapshot": str(snapshot),
-            "archived_untouched": bool((store.fstar_root / "archive").is_dir())}
+            "archived_untouched": bool((store.fstar_root / "archive").is_dir()),
+            "next": ("0.14 的确认不沿用（C-181）：每个任务的下一次 fstar next 会列出需要补的确认项，"
+                     "按清单向用户确认一次即可继续；回退用 fstar migrate --rollback %s" % migration_id)}
 
 
 def rollback(project_root: Path, migration_id: str) -> dict:
